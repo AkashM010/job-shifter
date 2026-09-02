@@ -1,0 +1,249 @@
+# Job Sifter — Phases 1 and 2
+
+Upload your resume, the app works out which job titles suit you, then it searches
+and ranks jobs by how well each one fits — with a full account of what was filtered out
+and why.
+
+Your name, email and phone number never leave your browser.
+
+Runs on your own machine. No hosting, no sign-in, no database: those start at phase 3.
+
+## Run it
+
+```bash
+npm install --prefix job-sifter && npm run dev --prefix job-sifter
+```
+
+Then open <http://localhost:3000>.
+
+## The one thing you have to set up
+
+Adzuna is the job source. Register once — everyone using the tool shares this key (PRD §08),
+so your friends never see it.
+
+1. Sign up at <https://developer.adzuna.com/signup> (free, no card).
+2. Copy the **Application ID** and **Application Key**.
+3. Put them in `job-sifter/.env.local`:
+
+   ```
+   ADZUNA_APP_ID=your_app_id
+   ADZUNA_APP_KEY=your_app_key
+   ```
+
+4. Restart the dev server.
+
+The free plan is roughly **1,000 calls a month — about 33 a day**, shared across everyone.
+One country × one page of 50 results = one call. The form shows the cost before you search.
+
+The Google AI key is different: **each person supplies their own**, from inside the app, and it
+never leaves their browser. There is no server route that receives it.
+
+## How it works
+
+### 1 · Connect your Google AI key
+
+Free from [AI Studio](https://aistudio.google.com/app/apikey), about two minutes, no card.
+**Test key** makes a real call to the exact model the app uses, so an unavailable model
+surfaces during setup rather than mid-search. If that model is ever retired, the app falls
+back to the next one up and carries on.
+
+Saved in your browser only. It spends your allowance, not a shared pool.
+
+### 2 · Upload your resume
+
+Read here in the browser and never uploaded. Then:
+
+1. **Your contact block is stripped** — name, email, phone, address, links — by regex, on
+   your device. It stays in browser storage. Nothing else happens to it.
+2. **One AI request** reads what's left and proposes a profile.
+3. **You correct it.** Job titles and skills are removable chips; summary, years, seniority,
+   locations and work preference are plain fields. The AI proposes, you decide.
+
+Most people don't know the full range of titles their experience qualifies them for, so the
+model is asked for adjacent roles too — not only ones you've already held.
+
+**Uploading is never a dead end.** No key, a failed call, an exhausted allowance, a scanned
+PDF — in every case the same fields appear empty with a plain explanation, and you type them
+in. There's an *"Or type it in yourself"* route that skips the upload entirely.
+
+### 3 · Search and fit scoring
+
+Your job titles appear as one-click chips on the search box. Cheap filters run first, AI
+second — that ordering is the whole trick. Only postings that passed the free checks are
+worth an allowance on, and a posting with too little text to judge is skipped without
+spending a request at all.
+
+Each result gets a fit score out of 100, one sentence on why, and the specific strengths and
+gaps behind it. Results rank by fit.
+
+## What is sent to Google, exactly
+
+Twice, and only twice.
+
+**Once, when you upload** — your resume text with the name, email, phone and links already
+replaced by placeholders on your device:
+
+```
+[email] | [phone]
+SUMMARY
+QA engineer with 2 years across POS, ERP, Odoo and healthcare platforms...
+EXPERIENCE
+Junior Software Tester | Techmatic Systems India Pvt | Jun 2024 - Present
+```
+
+**Then, with each job it scores** — your profile, and nothing more:
+
+```
+Experience: 2 years Junior
+Target roles: QA Engineer; Automation Test Engineer; Software Tester
+Skills: Playwright, Selenium, TypeScript, Java, Jira, Odoo
+You test POS, ERP and healthcare platforms end to end...
+```
+
+**Both are shown in the app, in full** — not described, shown. Open *"Exactly what the AI is
+sent about you"* in the profile panel and you get the actual bytes of each request, including
+the whole resume text with its `[name]`, `[email]` and `[phone]` markers where your details
+used to be.
+
+That matters because the second payload is built from fields you can already see and edit, so
+showing only it would be evidence of nothing. The resume text is the larger and more sensitive
+of the two, and it is the one worth reading.
+
+This is enforced in code, not in a prompt. Identifiers are removed globally — a name in a
+footer, an email inside an achievement line — then the result is **re-checked**, and if
+anything identifying survives the request is **refused rather than sent**. The fields are
+editable, so the check runs on what you typed too, not just on what the model wrote.
+
+Employer names are deliberately *not* stripped: a company is not your personal data, it's
+published on every job board, and it helps the model judge seniority and domain.
+
+## The degree read — a label, not a filter
+
+The constraint the tool exists for, and the part where being honest matters most.
+
+| Badge | Means |
+|---|---|
+| No degree needed | The text says so outright |
+| Experience accepted | A degree is named, but experience is offered instead |
+| Degree preferred | A soft mention — wanted, not demanded |
+| Degree required | Tied to *required*, *mandatory*, *must have*, or a labelled eligibility field |
+| Education mentioned | Comes up, but not in a way that settles anything |
+| **Not stated — check posting** | No education wording in the text we have |
+
+**"Not stated" is not "no degree needed",** and it is never coloured as though it were. Adzuna
+returns the first 500 characters of an advert; Indian postings state B.E./B.Tech well past
+that. Across fifty live listings, **98% were unjudgeable**. Silence is a fact about the
+snippet, not about the job.
+
+So the degree is a **label on every result**, and only **"Degree required"** can filter —
+because it is a positive finding, trustworthy when it fires. Hiding those is off by default,
+and no verdict based on an absence can ever hide a job.
+
+Two readers produce these: a free pattern match on every posting, and the AI where it commits
+to an answer. The badge tooltip says which one spoke.
+
+## Never let missing data look like data that passed
+
+Every active filter reports what it could test, what it removed, and what was shown untested:
+
+> 38 of 50 didn't state a salary and are shown regardless. Of the 12 that did, 4 were below
+> your floor.
+>
+> No posting stated a salary, so your ₹8,00,000 floor didn't apply.
+
+Those two look identical on screen if you only print the result count, and they mean opposite
+things. The same rule covers remote-only, company exclusions and the degree filter.
+
+## What the first real search found
+
+Phase 1 existed to answer whether the job data is good enough to build on. One live search —
+`support engineer`, India, past month, 50 results — answered it, and it changed phase 2.
+
+**Adzuna truncates every description to 500 characters**: min 499, median 500, max 500, every
+one cut off mid-sentence. Degree verdicts came back 44 not stated, 5 unclear, 1 required —
+**98% unjudgeable**. And **no salary on any of the 50**; Adzuna carries pay data for the UK and
+US but returned none for India.
+
+That is why the AI scores fit rather than education. Measured the same day:
+
+| Source | Median description | Truncated |
+|---|---|---|
+| Adzuna | 500 chars | all of them |
+| RemoteOK | 2,376 chars | none |
+| Remotive | 4,196 chars | none |
+
+The degree filter works on feeds that return whole adverts. Adding RemoteOK and Remotive
+(both free, both keyless) is the next real decision.
+
+## Three other judgement calls
+
+**A salary Adzuna guessed never rejects a job.** It predicts pay when the employer stated none.
+Only a *stated* salary can fail your floor; everything else is kept and labelled.
+
+**A salary range is judged on its top.** A ₹6–10L posting clears a ₹8L floor.
+
+**"Remote" is matched as a phrase, never as a bare word.** `Remote Desktop Support Engineer` is
+an on-site job.
+
+## Model and quota
+
+The model is a config value, never hardcoded — Google ships a new generation every few months.
+Override without touching code:
+
+```
+NEXT_PUBLIC_GEMINI_SCREENING_MODEL=gemini-3.5-flash-lite
+NEXT_PUBLIC_GEMINI_FALLBACK_MODEL=gemini-3.6-flash
+```
+
+**No daily ceiling is encoded anywhere.** Google no longer publishes a fixed limits table, so
+the app paces itself below ~15 requests/minute, handles running out when the API says so —
+*"Checked 60 of 140 postings before your free allowance ran out"* — and links to AI Studio,
+which is the only accurate figure.
+
+## Tests
+
+```bash
+npm test --prefix job-sifter
+```
+
+75 tests over the parts that decide whether this works and whether it is honest: the cheap
+filters, the Adzuna field mapping, the degree read, PDF column detection, contact stripping
+and the leak guard, profile extraction, and the Gemini failure handling. All run against
+stubs — no credentials, no API calls.
+
+## Not in this build
+
+**Parked, not deleted** — the ATS format check, the labelled bullet preview and the clean
+`.docx` rebuild live in `src/parked/ats` with a README explaining why and what re-wiring them
+costs. They serve PRD §10 and phase 4 tailoring, and chasing bullet-level parser accuracy for
+them is what pushed the tool towards "your resume must be formatted our way".
+
+Also out: per-job tailoring and cover letters (phase 4), accounts, hosting, Supabase and
+Telegram (phases 3–4), and the RemoteOK/Remotive sources.
+
+## Layout
+
+```
+src/
+  app/
+    api/search/route.ts     Adzuna calls + cheap filters. The only server code.
+  components/
+    JobSifter.tsx           State, search, browser-side filters, screening
+    SearchForm.tsx          Inputs, country chips, per-country salary floors
+    JobCard.tsx             One result: fit score, degree label, reasons
+    SearchQuality.tsx       Degree breakdown + what each filter actually did
+    ScreeningStatus.tsx     Progress, skips, and running out gracefully
+    RejectedPile.tsx        What was filtered, and why
+    profile/                Upload, editable profile fields
+    gemini/KeyPanel.tsx     Key setup and Test key
+  lib/
+    adzuna.ts               Fetch + normalise + remote detection
+    degree.ts               The free degree read (§09)
+    filters.ts              The cheap filters (§05 step 3)
+    noop.ts                 What each filter could test, removed, left untested
+    storage.ts              localStorage as an external store
+    resume/parse.ts         PDF/DOCX to text, column-aware
+    profile/                contact stripping · AI extraction · masked profile
+    gemini/                 config · client · screen · run
+  parked/                   Built, working, deliberately unwired. See its README.
+```

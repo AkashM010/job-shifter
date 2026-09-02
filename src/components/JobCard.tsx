@@ -1,0 +1,194 @@
+"use client";
+
+import { country } from "@/lib/countries";
+import { DEGREE_LABELS, DEGREE_NOTES, type DegreeVerdict } from "@/lib/degree";
+import type { ScreenResult } from "@/lib/gemini/screen";
+import { formatPosted, formatSalary } from "@/lib/format";
+import type { Job } from "@/lib/types";
+
+interface Props {
+  job: Job;
+  /** Present once the AI has scored this posting. */
+  screen?: ScreenResult;
+  saved: boolean;
+  onToggleSave: (job: Job) => void;
+  onHide: (id: string) => void;
+}
+
+function Badge({
+  tone = "neutral",
+  title,
+  children,
+}: {
+  tone?: "neutral" | "good" | "warn" | "bad";
+  title?: string;
+  children: React.ReactNode;
+}) {
+  const tones = {
+    neutral: "bg-surface-2 text-muted",
+    good: "bg-good-soft text-good",
+    warn: "bg-warn-soft text-warn",
+    bad: "bg-bad-soft text-bad",
+  } as const;
+  return (
+    <span
+      title={title}
+      className={`rounded px-1.5 py-0.5 text-xs font-medium ${tones[tone]}`}
+    >
+      {children}
+    </span>
+  );
+}
+
+const DEGREE_TONE: Record<DegreeVerdict, "neutral" | "good" | "warn" | "bad"> = {
+  not_required: "good",
+  equivalent: "good",
+  unmentioned: "neutral",
+  preferred: "warn",
+  unclear: "warn",
+  required: "bad",
+};
+
+/** The constraint the tool exists for, so it leads the badge row (PRD §09) and
+ *  carries its own reasoning on hover rather than asking for blind trust —
+ *  including which of the two readers produced it. */
+function DegreeBadge({ verdict, fromAi }: { verdict: DegreeVerdict; fromAi: boolean }) {
+  const source = fromAi
+    ? "Read by the AI from the posting text."
+    : "Read from the posting text by pattern match, not by AI.";
+  return (
+    <Badge tone={DEGREE_TONE[verdict]} title={`${DEGREE_NOTES[verdict]} ${source} Always check the original.`}>
+      {DEGREE_LABELS[verdict]}
+    </Badge>
+  );
+}
+
+/** "full_time" reads badly on a card. */
+function humanise(value: string): string {
+  return value.replace(/_/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+/** 0-100, coloured only at the ends — a 61 and a 59 are the same job. */
+function FitScore({ fit }: { fit: number }) {
+  const tone = fit >= 70 ? "text-good" : fit >= 40 ? "text-muted" : "text-faint";
+  return (
+    <div className="shrink-0 text-right">
+      <div className={`text-lg font-semibold leading-none ${tone}`}>{fit}</div>
+      <div className="text-xs text-faint">fit</div>
+    </div>
+  );
+}
+
+export default function JobCard({ job, screen, saved, onToggleSave, onHide }: Props) {
+  const salary = formatSalary(job);
+  // The model read the same 500 characters, but read them properly. Its verdict
+  // wins where it committed to one; "not_stated" falls back to the pattern
+  // match, which says the same thing in that case anyway.
+  const aiDecided = Boolean(screen && screen.degree !== "not_stated");
+  const verdict: DegreeVerdict = aiDecided ? (screen!.degree as DegreeVerdict) : job.degree;
+  const posted = formatPosted(job.postedAt);
+  const snippet =
+    job.description.length > 260 ? `${job.description.slice(0, 260).trimEnd()}...` : job.description;
+
+  return (
+    <article className="rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold leading-snug">
+            <a
+              href={job.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-accent hover:underline underline-offset-2"
+            >
+              {job.title}
+            </a>
+          </h3>
+          <p className="mt-0.5 truncate text-sm text-muted">
+            {job.company} &middot; {job.location}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-start gap-3">
+          {salary && (
+            <div className="text-right">
+              <div className="text-sm font-semibold">{salary}</div>
+              <div className="text-xs text-faint">
+                {job.salaryBasis === "predicted" ? "estimated" : "stated"}
+              </div>
+            </div>
+          )}
+          {screen && <FitScore fit={screen.fit} />}
+        </div>
+      </div>
+
+      <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+        <DegreeBadge verdict={verdict} fromAi={aiDecided} />
+        <Badge>{country(job.country).name}</Badge>
+        {job.looksRemote && (
+          <Badge tone="good" title="The posting text mentions remote work. Phase 1 guesses from wording, so check the posting.">
+            Looks remote
+          </Badge>
+        )}
+        {job.salaryBasis === "predicted" && (
+          <Badge tone="warn" title="The employer did not state a salary. This figure is Adzuna's estimate, so it was never used to filter this job out.">
+            Salary estimated
+          </Badge>
+        )}
+        {job.salaryBasis === "none" && <Badge tone="warn">No salary listed</Badge>}
+        {job.contractTime && <Badge>{humanise(job.contractTime)}</Badge>}
+        {job.contractType && <Badge>{humanise(job.contractType)}</Badge>}
+        {posted && <Badge>Posted {posted}</Badge>}
+      </div>
+
+      {screen?.reason && (
+        <div className="mt-3 overflow-hidden rounded-lg bg-surface-2 px-3 py-2">
+          <p className="text-sm leading-relaxed break-words">{screen.reason}</p>
+          {(screen.strengths.length > 0 || screen.gaps.length > 0) && (
+            <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs break-words">
+              {screen.strengths.length > 0 && (
+                <p className="text-good">Fits: {screen.strengths.join(", ")}</p>
+              )}
+              {screen.gaps.length > 0 && (
+                <p className="text-warn">Gaps: {screen.gaps.join(", ")}</p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {snippet && (
+        <p className="mt-3 text-sm leading-relaxed text-muted break-words">{snippet}</p>
+      )}
+
+      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        <a
+          href={job.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="rounded-lg border border-accent px-3 py-1.5 text-sm font-medium text-accent transition-colors hover:bg-accent-soft"
+        >
+          Open posting
+        </a>
+        <button
+          type="button"
+          onClick={() => onToggleSave(job)}
+          aria-pressed={saved}
+          className={
+            saved
+              ? "rounded-lg border border-accent bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent"
+              : "rounded-lg border border-border-strong px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-accent"
+          }
+        >
+          {saved ? "Saved" : "Save"}
+        </button>
+        <button
+          type="button"
+          onClick={() => onHide(job.id)}
+          className="rounded-lg px-3 py-1.5 text-sm text-faint transition-colors hover:text-bad"
+        >
+          Hide
+        </button>
+      </div>
+    </article>
+  );
+}

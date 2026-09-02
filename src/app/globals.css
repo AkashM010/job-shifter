@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+/* Light is the default and the palette is defined here in full, so nothing
+   depends on a media query to have a colour at all. */
+:root {
+  --bg: #f7f6f3;
+  --surface: #ffffff;
+  --surface-2: #f2f1ed;
+  --border: #e2e0da;
+  --border-strong: #cfccc3;
+  --text: #1c1b19;
+  --muted: #6b6862;
+  --faint: #93908a;
+  --accent: #1f4d46;
+  --accent-hover: #2a6259;
+  --accent-fg: #ffffff;
+  --accent-soft: #e6efec;
+  --good: #2f6f4f;
+  --good-soft: #e7f2ea;
+  --warn: #8a5a17;
+  --warn-soft: #fbf1e0;
+  --bad: #8f3232;
+  --bad-soft: #f8eaea;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14140f;
+    --surface: #1c1c18;
+    --surface-2: #232320;
+    --border: #33332e;
+    --border-strong: #46453f;
+    --text: #eceae4;
+    --muted: #a5a29a;
+    --faint: #7d7a73;
+    --accent: #5fb3a3;
+    --accent-hover: #74c4b4;
+    --accent-fg: #10231f;
+    --accent-soft: #1e332f;
+    --good: #7cc39b;
+    --good-soft: #1c2c23;
+    --warn: #d8a55f;
+    --warn-soft: #2e2618;
+    --bad: #d98383;
+    --bad-soft: #2e1d1d;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Inputs are used heavily on this page; centralising the look keeps the markup
+   readable.
+   
+   These live in the components layer so that Tailwind utilities still win —
+   outside it, `.field { width: 100% }` beat `w-32` and `flex-1` on every input,
+   which collapsed the bullet editors in the resume preview to a sliver. */
+@layer components {
+.field {
+  width: 100%;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  padding: 0.5rem 0.7rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.field::placeholder { color: var(--faint); }
+.field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 0.35rem;
+}
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
