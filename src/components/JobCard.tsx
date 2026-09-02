@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { country } from "@/lib/countries";
 import { DEGREE_LABELS, DEGREE_NOTES, type DegreeVerdict } from "@/lib/degree";
 import type { ScreenResult } from "@/lib/gemini/screen";
@@ -11,6 +12,8 @@ interface Props {
   /** Present once the AI has scored this posting. */
   screen?: ScreenResult;
   saved: boolean;
+  /** Collapsed to a scannable line. Long lists default to this. */
+  compact?: boolean;
   onToggleSave: (job: Job) => void;
   onHide: (id: string) => void;
 }
@@ -79,7 +82,18 @@ function FitScore({ fit }: { fit: number }) {
   );
 }
 
-export default function JobCard({ job, screen, saved, onToggleSave, onHide }: Props) {
+export default function JobCard({
+  job,
+  screen,
+  saved,
+  compact = false,
+  onToggleSave,
+  onHide,
+}: Props) {
+  // Per-card override, so one interesting row can be opened without leaving
+  // compact mode for the whole list.
+  const [expanded, setExpanded] = useState(false);
+  const open = !compact || expanded;
   const salary = formatSalary(job);
   // The model read the same 500 characters, but read them properly. Its verdict
   // wins where it committed to one; "not_stated" falls back to the pattern
@@ -138,9 +152,17 @@ export default function JobCard({ job, screen, saved, onToggleSave, onHide }: Pr
         {job.contractTime && <Badge>{humanise(job.contractTime)}</Badge>}
         {job.contractType && <Badge>{humanise(job.contractType)}</Badge>}
         {posted && <Badge>Posted {posted}</Badge>}
+        {job.foundVia.length > 1 && (
+          <Badge
+            tone="good"
+            title={`This posting came back under ${job.foundVia.length} of the titles you searched: ${job.foundVia.join(", ")}. A role sitting across several things you can do is usually a better fit than one that matched only once.`}
+          >
+            Matched {job.foundVia.length} of your titles
+          </Badge>
+        )}
       </div>
 
-      {screen?.reason && (
+      {open && screen?.reason && (
         <div className="mt-3 overflow-hidden rounded-lg bg-surface-2 px-3 py-2">
           <p className="text-sm leading-relaxed break-words">{screen.reason}</p>
           {(screen.strengths.length > 0 || screen.gaps.length > 0) && (
@@ -156,11 +178,21 @@ export default function JobCard({ job, screen, saved, onToggleSave, onHide }: Pr
         </div>
       )}
 
-      {snippet && (
+      {open && snippet && (
         <p className="mt-3 text-sm leading-relaxed text-muted break-words">{snippet}</p>
       )}
 
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
+        {compact && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
+            className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted transition-colors hover:border-accent hover:text-accent"
+          >
+            {expanded ? "Less" : "More"}
+          </button>
+        )}
         <a
           href={job.url}
           target="_blank"

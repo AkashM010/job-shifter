@@ -49,6 +49,11 @@ export interface Job {
   category: string | null;
   /** Keyword guess, not a fact — Adzuna has no remote field. */
   looksRemote: boolean;
+  /**
+   * Which of your searched titles surfaced this posting. More than one is a
+   * signal in itself: the role sits across several things you can do.
+   */
+  foundVia: string[];
   /** Free text-match reading of the degree requirement (PRD §09). A hint the
    *  phase 2 model replaces, never a certainty. */
   degree: DegreeVerdict;
@@ -62,7 +67,13 @@ export interface RejectedJob {
 }
 
 export interface SearchRequest {
-  what: string;
+  /**
+   * One search per title. Adzuna ANDs the words in a single `what`, so
+   * "QA Analyst Automation Tester" in one box asks for postings containing all
+   * four words — measured live, that turned 344 results into 1. Separate
+   * requests are the only correct way to search several titles.
+   */
+  whats: string[];
   where: string;
   countries: CountryCode[];
   /** Salary floor per country, keyed by country code. Absent or 0 = no floor. */
@@ -70,15 +81,34 @@ export interface SearchRequest {
   remoteOnly: boolean;
   excludeCompanies: string[];
   maxDaysOld: number;
-  /** Pages of 50 results to pull per country. Each page is one API call. */
+  /** Pages to pull per country, per title. Each page is one API call. */
   pages: number;
+  /** Results in one request. Adzuna honours anything up to 50 exactly, so a
+   *  small number here is the cheapest way to keep the pile small. */
+  perPage: number;
+}
+
+/** What one title's search returned, so a partial failure is visible. */
+export interface TitleOutcome {
+  title: string;
+  fetched: number;
+  calls: number;
+  error?: string;
 }
 
 export interface SearchResponse {
   kept: Job[];
   rejected: RejectedJob[];
-  /** Total postings returned by the feeds before any filtering. */
+  /** Total postings returned by the feeds before any merging or filtering. */
   fetched: number;
+  perTitle: TitleOutcome[];
+  /**
+   * Postings that came back under more than one title and were merged on
+   * Adzuna's own id. Exact, lossless, and not listed as rejections — they are
+   * one posting, not two. Distinct-id near-duplicates are a separate,
+   * fallible judgement and DO appear in the rejected pile.
+   */
+  mergedExact: number;
   /** API calls actually spent on this search. */
   callsUsed: number;
   /** Per-country notes — a country that errored shouldn't fail the whole search. */
@@ -89,4 +119,8 @@ export interface ApiError {
   error: string;
   /** Set when the server has no Adzuna credentials, so the UI can show setup help. */
   needsSetup?: boolean;
+  /** Set when the shared passphrase cookie is missing or stale. */
+  locked?: boolean;
+  /** Set when the shared daily job-board allowance is spent. */
+  allowanceExhausted?: boolean;
 }

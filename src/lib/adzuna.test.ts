@@ -62,7 +62,14 @@ function stubFetch(status: number, body: unknown) {
   }) as typeof fetch;
 }
 
-const options = { code: "in" as const, what: "support engineer", where: "Bengaluru", maxDaysOld: 30, page: 1 };
+const options = {
+  code: "in" as const,
+  what: "support engineer",
+  where: "Bengaluru",
+  maxDaysOld: 30,
+  page: 1,
+  perPage: 50,
+};
 
 beforeEach(() => {
   process.env.ADZUNA_APP_ID = "test-id";
@@ -86,6 +93,22 @@ test("the request carries the credentials, country, terms and page size", async 
   assert.equal(lastUrl.searchParams.get("where"), "Bengaluru");
   assert.equal(lastUrl.searchParams.get("max_days_old"), "30");
   assert.equal(lastUrl.searchParams.get("results_per_page"), "50");
+});
+
+test("a small page size is passed straight through, because Adzuna honours it", async () => {
+  // Verified live: asked for 10, got 10. That makes a small number the cheapest
+  // way to keep the pile — and the AI cost — down.
+  stubFetch(200, SAMPLE);
+  await fetchPage({ ...options, perPage: 12 });
+  assert.equal(lastUrl?.searchParams.get("results_per_page"), "12");
+});
+
+test("a page size above Adzuna's ceiling is clamped rather than sent", async () => {
+  // Asking for 200 returns 50 anyway; sending the real number keeps the app's
+  // own arithmetic honest.
+  stubFetch(200, SAMPLE);
+  await fetchPage({ ...options, perPage: 500 });
+  assert.equal(lastUrl?.searchParams.get("results_per_page"), "50");
 });
 
 test("the salary floor is never delegated to Adzuna", () => {
@@ -115,6 +138,7 @@ test("results are normalised into jobs", async () => {
   assert.equal(first.looksRemote, true, "'work from home' in the body");
 
   assert.equal(first.degree, "unmentioned", "nothing about education in this snippet");
+  assert.deepEqual(first.foundVia, [], "the search route tags this, not the fetcher");
 
   assert.equal(second.salaryBasis, "predicted", "salary_is_predicted '1' is a guess");
   assert.equal(second.looksRemote, false);
@@ -164,11 +188,15 @@ test("a bad key produces a message about the key, not a raw status", async () =>
   });
 });
 
-test("a rate limit says so plainly", async () => {
+test("a 429 is read as the shared allowance running out", async () => {
+  // On a free Adzuna plan a 429 is the monthly/daily quota, not per-second
+  // throttling: one search makes at most 18 calls, four at a time. So the
+  // message that helps is "the pool everyone shares is spent", not "slow down".
   stubFetch(429, {});
   await assert.rejects(fetchPage(options), (error: unknown) => {
     assert.ok(error instanceof AdzunaError);
-    assert.match(error.message, /rate limit/i);
+    assert.equal(error.allowanceExhausted, true);
+    assert.match(error.message, /shared daily search allowance/i);
     return true;
   });
 });
@@ -184,4 +212,37 @@ test("missing credentials fail before any request is made", async () => {
 test("an empty results array is an empty list, not a crash", async () => {
   stubFetch(200, { count: 0, results: [] });
   assert.deepEqual(await fetchPage(options), []);
+});
+
+test("an exhausted shared allowance says so, and is flagged as such", async () => {
+  // Adzuna returns 429 both for "too fast" and "allowance gone". The pool is
+  // shared between everyone with the link, so the message must not read like a
+  // fault in the app — most often somebody else simply used today's searches.
+  stubFetch(429, { exception: "Quota exceeded" });
+  await assert.rejects(fetchPage(options), (error: unknown) => {
+    assert.ok(error instanceof AdzunaError);
+    assert.equal(error.allowanceExhausted, true);
+    assert.match(error.message, /shared daily search allowance/i);
+    assert.match(error.message, /resets tomorrow/i);
+    assert.match(error.message, /nothing is broken/i);
+    return true;
+  });
+});
+
+test("a bad key is still a bad key, not an allowance problem", async () => {
+  stubFetch(403, { exception: "Forbidden" });
+  await assert.rejects(fetchPage(options), (error: unknown) => {
+    const e = error as AdzunaError;
+    assert.equal(e.allowanceExhausted, false);
+    assert.match(e.message, /app id or key/i);
+    return true;
+  });
+});
+
+test("a 403 that mentions quota IS an allowance problem", async () => {
+  stubFetch(403, { exception: "Monthly quota exceeded for this plan" });
+  await assert.rejects(fetchPage(options), (error: unknown) => {
+    assert.equal((error as AdzunaError).allowanceExhausted, true);
+    return true;
+  });
 });

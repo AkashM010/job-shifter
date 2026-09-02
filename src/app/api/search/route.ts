@@ -1,24 +1,28 @@
 import { NextResponse } from "next/server";
-import { AdzunaError, fetchPage, hasCredentials } from "@/lib/adzuna";
+import { AdzunaError, fetchPage, hasCredentials, SHARED_ALLOWANCE_MESSAGE } from "@/lib/adzuna";
 import { applyCheapFilters, sortByDate } from "@/lib/filters";
 import { country, isCountryCode, type CountryCode } from "@/lib/countries";
 import { plural } from "@/lib/format";
-import type { Job, SearchRequest, SearchResponse } from "@/lib/types";
+import { isUnlocked, LOCKED_MESSAGE } from "@/lib/server/gate";
+import type { Job, SearchRequest, SearchResponse, TitleOutcome } from "@/lib/types";
 
 /**
- * The only server-side piece in phase 1. It exists because the Adzuna keys are
- * ours and shared by everyone (PRD §08), so they must never reach a browser.
- * Nothing personal passes through here — a job title, a place, and a number.
+ * The only server-side piece. It exists because the Adzuna keys are ours and
+ * shared by everyone (PRD §08), so they must never reach a browser. Nothing
+ * personal passes through here — job titles, a place, and a number.
  */
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_COUNTRIES = 6;
-const MAX_PAGES = 3;
+const MAX_TITLES = 6;
+/** titles x countries x pages. A hard ceiling on what one press can spend of a
+ *  ~1,000-a-month allowance shared by everyone. Pages are bounded by it too:
+ *  no single search can exceed this however deep it asks to go. */
+const MAX_CALLS_PER_SEARCH = 18;
+const MAX_PAGES = MAX_CALLS_PER_SEARCH;
 const PAGE_SIZE = 50;
-/** Concurrent Adzuna requests. Low on purpose: the shared allowance is small
- *  and a burst is the fastest way to meet a rate limit. */
 const CONCURRENCY = 4;
 
 function badRequest(message: string) {
@@ -29,15 +33,24 @@ function parseRequest(raw: unknown): SearchRequest | string {
   if (typeof raw !== "object" || raw === null) return "The search request was malformed.";
   const body = raw as Record<string, unknown>;
 
-  const what = typeof body.what === "string" ? body.what.trim().slice(0, 200) : "";
-  if (!what) return "Enter a job title to search for.";
+  const whats = (Array.isArray(body.whats) ? body.whats : [])
+    .filter((value): value is string => typeof value === "string")
+    .map((value) => value.trim().slice(0, 200))
+    .filter(Boolean);
+  const uniqueWhats = [...new Map(whats.map((w) => [w.toLowerCase(), w])).values()];
+  if (uniqueWhats.length === 0) return "Enter a job title to search for.";
+  if (uniqueWhats.length > MAX_TITLES) {
+    return `Search up to ${MAX_TITLES} job titles at a time — each one is a separate request.`;
+  }
 
   const where = typeof body.where === "string" ? body.where.trim().slice(0, 200) : "";
 
   const rawCountries = Array.isArray(body.countries) ? body.countries : [];
-  const countries = rawCountries
-    .filter((c): c is string => typeof c === "string")
-    .filter(isCountryCode);
+  const countries = [
+    ...new Set(
+      rawCountries.filter((c): c is string => typeof c === "string").filter(isCountryCode),
+    ),
+  ];
   if (countries.length === 0) return "Pick at least one country to search in.";
   if (countries.length > MAX_COUNTRIES) {
     return `Search up to ${MAX_COUNTRIES} countries at a time — each one spends part of the shared daily allowance.`;
@@ -71,30 +84,48 @@ function parseRequest(raw: unknown): SearchRequest | string {
     ? Math.min(Math.max(Math.trunc(pagesRaw), 1), MAX_PAGES)
     : 1;
 
+  // Adzuna honours anything up to 50 exactly, so a small value here is a real
+  // saving — fewer postings to score, at the same one API call.
+  const perPageRaw = Number(body.perPage);
+  const perPage = Number.isFinite(perPageRaw)
+    ? Math.min(Math.max(Math.trunc(perPageRaw), 1), PAGE_SIZE)
+    : PAGE_SIZE;
+
+  if (uniqueWhats.length * countries.length * pages > MAX_CALLS_PER_SEARCH) {
+    return `That combination would spend up to ${uniqueWhats.length * countries.length * pages} API calls in one press. Reduce the titles, countries or results per country to stay under ${MAX_CALLS_PER_SEARCH}.`;
+  }
+
   return {
-    what,
+    whats: uniqueWhats,
     where,
-    countries: [...new Set(countries)],
+    countries,
     salaryFloors,
     remoteOnly: body.remoteOnly === true,
     excludeCompanies,
     maxDaysOld,
     pages,
+    perPage,
   };
 }
 
-interface CountryHarvest {
+interface Harvest {
   jobs: Job[];
   calls: number;
   note: string | null;
+  /** The shared pool is gone; every other request will fail the same way. */
+  exhausted?: boolean;
 }
 
 /**
- * All requested pages for one country, in sequence so we can stop early. A
- * short page means the feed is exhausted, and spending another call to
+ * All requested pages for one title in one country, in sequence so we can stop
+ * early. A short page means the feed is exhausted, and spending another call to
  * confirm that would waste part of a ~33-a-day budget.
  */
-async function harvestCountry(code: CountryCode, req: SearchRequest): Promise<CountryHarvest> {
+async function harvest(
+  what: string,
+  code: CountryCode,
+  req: SearchRequest,
+): Promise<Harvest> {
   const jobs: Job[] = [];
   let calls = 0;
 
@@ -102,27 +133,35 @@ async function harvestCountry(code: CountryCode, req: SearchRequest): Promise<Co
     try {
       const batch = await fetchPage({
         code,
-        what: req.what,
+        what,
         where: req.where,
         maxDaysOld: req.maxDaysOld,
         page,
+        perPage: req.perPage,
       });
       calls++;
-      jobs.push(...batch);
-      if (batch.length < PAGE_SIZE) break;
+      // Remember which title surfaced this, before any merging.
+      jobs.push(...batch.map((job) => ({ ...job, foundVia: [what] })));
+      if (batch.length < req.perPage) break;
     } catch (error) {
       calls++;
       const message =
         error instanceof AdzunaError ? error.message : "An unexpected error occurred.";
-      // One bad country must not sink the whole search — the others still ran.
-      return { jobs, calls, note: `${country(code).name}: ${message}` };
+      const exhausted = error instanceof AdzunaError && error.allowanceExhausted;
+      // Exhaustion is about the shared pool, not about this country, so it is
+      // not prefixed with a country name.
+      return {
+        jobs,
+        calls,
+        note: exhausted ? message : `${country(code).name}: ${message}`,
+        exhausted,
+      };
     }
   }
 
   return { jobs, calls, note: null };
 }
 
-/** Runs tasks a few at a time rather than all at once. */
 async function inBatches<T>(tasks: (() => Promise<T>)[], size: number): Promise<T[]> {
   const out: T[] = [];
   for (let i = 0; i < tasks.length; i += size) {
@@ -131,12 +170,53 @@ async function inBatches<T>(tasks: (() => Promise<T>)[], size: number): Promise<
   return out;
 }
 
+/**
+ * Merges the same posting found under several titles.
+ *
+ * Adzuna's id is the identity. Nothing else is safe: the same posting comes
+ * back with DIFFERENT title markup per search, because Adzuna wraps matched
+ * terms in <strong>, and with a different `redirect_url` because it carries a
+ * per-request tracking token. Measured on a live pair of searches, three
+ * postings appeared in both and not one had a matching raw title or url.
+ *
+ * So this merge is exact and lossless — one posting stays one posting — and it
+ * is NOT reported as a rejection, because nothing was rejected. Judging
+ * distinct ids to be the same job is a separate, fallible call that happens
+ * later in the cheap filters, and that one does show its work.
+ */
+function mergeById(jobs: Job[]): { merged: Job[]; mergedExact: number } {
+  const byId = new Map<string, Job>();
+  let mergedExact = 0;
+
+  for (const job of jobs) {
+    const existing = byId.get(job.id);
+    if (!existing) {
+      byId.set(job.id, job);
+      continue;
+    }
+    mergedExact++;
+    const foundVia = [...new Set([...existing.foundVia, ...job.foundVia])];
+    // Keep the copy with the longer description: identical postings, but the
+    // highlighting differs per search term and one may have been truncated
+    // marginally differently.
+    const richer = job.description.length > existing.description.length ? job : existing;
+    byId.set(job.id, { ...richer, foundVia });
+  }
+
+  return { merged: [...byId.values()], mergedExact };
+}
+
 export async function POST(request: Request) {
+  // Guarding the UI alone would leave this route open, and a stranger who found
+  // the URL could burn the ~33-a-day Adzuna allowance everyone shares.
+  if (!isUnlocked(request)) {
+    return NextResponse.json({ error: LOCKED_MESSAGE, locked: true }, { status: 401 });
+  }
+
   if (!hasCredentials()) {
     return NextResponse.json(
       {
-        error:
-          "Job Sifter has no Adzuna credentials yet, so it cannot fetch any listings.",
+        error: "Job Sifter has no Adzuna credentials yet, so it cannot fetch any listings.",
         needsSetup: true,
       },
       { status: 503 },
@@ -154,28 +234,59 @@ export async function POST(request: Request) {
   if (typeof parsed === "string") return badRequest(parsed);
   const req = parsed;
 
-  const harvests = await inBatches(
-    req.countries.map((code) => () => harvestCountry(code, req)),
-    CONCURRENCY,
+  // One task per title per country. Titles must be separate requests: Adzuna
+  // ANDs the words inside a single `what`.
+  const tasks = req.whats.flatMap((what) =>
+    req.countries.map((code) => async () => ({ what, ...(await harvest(what, code, req)) })),
   );
+  const harvests = await inBatches(tasks, CONCURRENCY);
 
-  const fetched = harvests.flatMap((h) => h.jobs);
+  const perTitle: TitleOutcome[] = req.whats.map((title) => {
+    const mine = harvests.filter((h) => h.what === title);
+    const errors = mine.map((h) => h.note).filter((n): n is string => n !== null);
+    return {
+      title,
+      fetched: mine.reduce((sum, h) => sum + h.jobs.length, 0),
+      calls: mine.reduce((sum, h) => sum + h.calls, 0),
+      ...(errors.length > 0 ? { error: errors.join(" · ") } : {}),
+    };
+  });
+
+  const fetchedJobs = harvests.flatMap((h) => h.jobs);
   const callsUsed = harvests.reduce((sum, h) => sum + h.calls, 0);
   const notes = harvests.map((h) => h.note).filter((n): n is string => n !== null);
 
-  // Every country failing is a real failure, not an empty result set.
-  if (fetched.length === 0 && notes.length === req.countries.length && notes.length > 0) {
-    return NextResponse.json({ error: notes.join(" · ") }, { status: 502 });
+  // The shared allowance being gone is one fact about the whole search, and it
+  // deserves its own message rather than being buried in a list of per-country
+  // failures that all say the same thing.
+  const exhausted = harvests.some((h) => h.exhausted);
+  if (exhausted && fetchedJobs.length === 0) {
+    return NextResponse.json(
+      { error: SHARED_ALLOWANCE_MESSAGE, allowanceExhausted: true },
+      { status: 429 },
+    );
   }
 
-  const { kept, rejected } = applyCheapFilters(fetched, req);
+  // Every request failing is a real failure, not an empty result set.
+  if (fetchedJobs.length === 0 && notes.length === harvests.length && notes.length > 0) {
+    return NextResponse.json({ error: [...new Set(notes)].join(" · ") }, { status: 502 });
+  }
 
+  const { merged, mergedExact } = mergeById(fetchedJobs);
+  const { kept, rejected } = applyCheapFilters(merged, req);
+
+  const failedTitles = perTitle.filter((t) => t.error).length;
   const response: SearchResponse = {
     kept: sortByDate(kept),
     rejected,
-    fetched: fetched.length,
+    fetched: fetchedJobs.length,
+    perTitle,
+    mergedExact,
     callsUsed,
-    notes: notes.length > 0 ? [...notes, `Results below exclude ${plural(notes.length, "country")}.`] : [],
+    notes:
+      failedTitles > 0
+        ? [`${plural(failedTitles, "search")} failed, so these results are incomplete.`]
+        : [],
   };
 
   return NextResponse.json(response);

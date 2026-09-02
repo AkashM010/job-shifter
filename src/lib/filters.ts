@@ -15,9 +15,21 @@ function normalise(value: string): string {
   return value.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/** Duplicate key: same role, same employer, same city. Deliberately includes
- *  the city so an employer hiring one title across five cities keeps five
- *  listings rather than collapsing into one. */
+/**
+ * Duplicate key: same role, same employer, same city. Deliberately includes the
+ * city so an employer hiring one title across five cities keeps five listings
+ * rather than collapsing into one.
+ *
+ * This is the FALLIBLE tier of deduplication and it runs on postings with
+ * DIFFERENT Adzuna ids — a judgement that two records describe one job. On a
+ * live two-title search it set aside 5 of 97: one employer had plainly reposted
+ * the same role, but others could have been separate openings. That is why
+ * every one of these appears in the rejected pile with its reason, where the
+ * user can see it and open the original.
+ *
+ * Merging the same id found under several titles is a different thing
+ * entirely — exact, lossless, and done before this (see the search route).
+ */
 function dedupeKey(job: Job): string {
   const city = normalise(job.location.split(",")[0] ?? "");
   return `${normalise(job.title)}|${normalise(job.company)}|${city}`;
@@ -46,7 +58,6 @@ export function applyCheapFilters(jobs: Job[], req: SearchRequest): FilterOutcom
   const kept: Job[] = [];
   const rejected: RejectedJob[] = [];
   const seenKeys = new Set<string>();
-  const seenUrls = new Set<string>();
 
   for (const job of jobs) {
     const reject = (reason: RejectReason, detail?: string) => {
@@ -75,12 +86,14 @@ export function applyCheapFilters(jobs: Job[], req: SearchRequest): FilterOutcom
     }
 
     const key = dedupeKey(job);
-    if (seenKeys.has(key) || seenUrls.has(job.url)) {
-      reject("duplicate", "the same role from the same employer appears earlier in these results");
+    if (seenKeys.has(key)) {
+      reject(
+        "duplicate",
+        "same title, employer and city as a posting above — it may be a repost, or it may be a second opening, so check both",
+      );
       continue;
     }
     seenKeys.add(key);
-    seenUrls.add(job.url);
 
     kept.push(job);
   }

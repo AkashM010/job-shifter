@@ -32,6 +32,9 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# ...but the template travels with the repo: it names the variables to set,
+# and holds no values.
+!.env.local.example
 
 # vercel
 .vercel

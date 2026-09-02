@@ -1,14 +1,22 @@
 "use client";
 
 import { COUNTRIES, country, type CountryCode } from "@/lib/countries";
-import { estimateCalls, type FormState } from "@/lib/form";
+import {
+  actualResults,
+  estimateCalls,
+  MAX_CALLS_PER_SEARCH,
+  PAGE_SIZE,
+  pagesFor,
+  type FormState,
+} from "@/lib/form";
 import { plural } from "@/lib/format";
 import { DAILY_CALL_ESTIMATE } from "@/lib/storage";
 
 interface Props {
   form: FormState;
   onChange: (next: FormState) => void;
-  onSubmit: () => void;
+  /** The titles to search, one request each. */
+  onSubmit: (whats: string[]) => void;
   busy: boolean;
   callsUsedToday: number;
   seenCount: number;
@@ -56,15 +64,26 @@ export default function SearchForm({
     onChange({ ...form, salaryFloors });
   }
 
-  const calls = estimateCalls(form);
-  const canSearch = form.what.trim().length > 0 && !busy;
+  const typed = form.what.trim();
+  const calls = estimateCalls(form, 1);
+  const allCalls = estimateCalls(form, suggestedTitles.length);
+  const rounded = actualResults(form.resultsPerCountry);
+  const pages = pagesFor(form.resultsPerCountry);
+  // The cap belongs to the shared allowance, so it is explained, not silently
+  // enforced: the user should know which lever to pull.
+  const overCap = calls > MAX_CALLS_PER_SEARCH;
+  const allOverCap = allCalls > MAX_CALLS_PER_SEARCH;
+  const canSearch = typed.length > 0 && !busy && !overCap;
+  const canSearchAll = suggestedTitles.length > 1 && !busy && !allOverCap;
+  /** 50 a page, before merging. Only ever used to warn, never to promise. */
+  const roughResults = allCalls * PAGE_SIZE;
 
   return (
     <form
       className="rounded-xl border border-border bg-surface p-5 sm:p-6"
       onSubmit={(e) => {
         e.preventDefault();
-        if (canSearch) onSubmit();
+        if (canSearch) onSubmit([typed]);
       }}
     >
       <div className="grid gap-4 sm:grid-cols-2">
@@ -82,7 +101,9 @@ export default function SearchForm({
           />
           {suggestedTitles.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-faint">From your profile:</span>
+              <span className="text-xs text-faint">
+                From your profile &mdash; one at a time, or all at once below:
+              </span>
               {suggestedTitles.map((title) => (
                 <button
                   key={title}
@@ -138,8 +159,8 @@ export default function SearchForm({
           })}
         </div>
         <p className="mt-2 text-xs text-faint">
-          Each country is a separate request. This search costs about{" "}
-          <strong className="text-muted">{plural(calls, "call")}</strong>.
+          Each country is a separate request, {plural(pages, "page")} deep. This search costs
+          about <strong className="text-muted">{plural(calls, "call")}</strong>.
         </p>
       </fieldset>
 
@@ -198,19 +219,28 @@ export default function SearchForm({
           </select>
         </div>
         <div>
-          <label className="label" htmlFor="pages">
+          <label className="label" htmlFor="results">
             Results per country
           </label>
-          <select
-            id="pages"
+          <input
+            id="results"
             className="field"
-            value={form.pages}
-            onChange={(e) => set("pages", Number(e.target.value))}
-          >
-            <option value={1}>Up to 50</option>
-            <option value={2}>Up to 100 &mdash; 2x calls</option>
-            <option value={3}>Up to 150 &mdash; 3x calls</option>
-          </select>
+            inputMode="numeric"
+            value={form.resultsPerCountry || ""}
+            placeholder={String(PAGE_SIZE)}
+            onChange={(e) => {
+              const typed = Number(e.target.value.replace(/[^\d]/g, ""));
+              set("resultsPerCountry", Number.isFinite(typed) ? typed : 0);
+            }}
+            onBlur={() => {
+              if (!form.resultsPerCountry) set("resultsPerCountry", PAGE_SIZE);
+            }}
+          />
+          <p className="mt-1 text-xs leading-relaxed text-faint">
+            {form.resultsPerCountry > 0 && rounded !== form.resultsPerCountry
+              ? `You will get ${rounded} — above ${PAGE_SIZE}, Adzuna only sells whole pages of ${PAGE_SIZE}.`
+              : `Any number works. Under ${PAGE_SIZE} it is exact and still one call — the cheapest way to keep the list, and the AI scoring, small.`}
+          </p>
         </div>
         <div>
           <label className="label" htmlFor="exclude">
@@ -284,13 +314,46 @@ export default function SearchForm({
         >
           {busy ? "Searching..." : "Search"}
         </button>
-        {!form.what.trim() && !busy && (
+        {canSearchAll && (
+          <button
+            type="button"
+            onClick={() => onSubmit(suggestedTitles)}
+            disabled={busy}
+            title={`${suggestedTitles.length} separate requests, one per title, merged afterwards. Expect roughly ${roughResults} postings — you will be asked before any are scored by the AI.`}
+            className="rounded-lg border border-accent px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-accent-soft disabled:opacity-45"
+          >
+            Search all {suggestedTitles.length} titles
+            <span className="ml-1.5 font-normal text-faint">~{plural(allCalls, "call")}</span>
+          </button>
+        )}
+        {!typed && !busy && !overCap && (
           <span className="text-sm text-muted">Enter a job title to search.</span>
+        )}
+        {overCap && (
+          <span className="text-sm text-bad">
+            {plural(calls, "call")} is over the {MAX_CALLS_PER_SEARCH}-call limit for one search.
+            Lower the results per country, or pick fewer countries.
+          </span>
         )}
         <span className="ml-auto text-xs text-faint">
           {callsUsedToday} of ~{DAILY_CALL_ESTIMATE} daily calls used from this browser &middot;
           the allowance is shared by everyone
         </span>
+        {allOverCap && suggestedTitles.length > 1 && (
+          <p className="w-full text-xs leading-relaxed text-warn">
+            Searching all {suggestedTitles.length} titles at {rounded} results each would be{" "}
+            {plural(allCalls, "call")}, over the {MAX_CALLS_PER_SEARCH}-call limit. Lower the
+            results per country to about {Math.floor(MAX_CALLS_PER_SEARCH / (suggestedTitles.length * form.countries.length)) * PAGE_SIZE}{" "}
+            to search them all at once.
+          </p>
+        )}
+        {canSearchAll && (
+          <p className="w-full text-xs leading-relaxed text-faint">
+            Searching all {suggestedTitles.length} could return around {roughResults} postings.
+            Scoring that many against your resume is a separate, much larger cost in AI requests
+            and waiting &mdash; you will be shown the figure and asked before any of it is spent.
+          </p>
+        )}
       </div>
     </form>
   );

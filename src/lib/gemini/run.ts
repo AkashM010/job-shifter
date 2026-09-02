@@ -20,6 +20,20 @@ import type { Job } from "../types";
 
 /** A little under the ~15 RPM free-tier limit, spread evenly. */
 const SPACING_MS = Math.ceil(60_000 / GEMINI.requestsPerMinute);
+
+/**
+ * How long scoring this many postings will take, and how many requests it will
+ * spend. The rate limit is the wall, not our concurrency — 15 requests a minute
+ * is the free tier's ceiling, so 200 postings is inescapably a quarter of an
+ * hour. Callers show this BEFORE starting: a five-title search can produce two
+ * hundred postings from a button whose label only mentioned Adzuna calls.
+ */
+export function estimateScreening(count: number): { minutes: number; requests: number } {
+  return { minutes: Math.max(1, Math.round((count * SPACING_MS) / 60_000)), requests: count };
+}
+
+/** Above this, ask before spending. Roughly four minutes of waiting. */
+export const ASK_BEFORE_SCREENING = 40;
 /** How long to wait when the API says we are going too fast and gives no hint. */
 const DEFAULT_BACKOFF_MS = 5_000;
 const MAX_RETRIES_PER_JOB = 2;

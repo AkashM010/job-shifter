@@ -2,6 +2,7 @@
 
 import type { ScreeningState } from "./JobSifter";
 import { GEMINI } from "@/lib/gemini/config";
+import { estimateScreening } from "@/lib/gemini/run";
 import { plural } from "@/lib/format";
 
 /**
@@ -35,12 +36,13 @@ export default function ScreeningStatus({
           <p className="text-sm text-muted">
             {progress?.waitingSeconds
               ? `Going a bit quick for the free tier. Pausing ${progress.waitingSeconds}s, then continuing.`
-              : `Scoring ${done} of ${total} against your resume...`}
+              : `Scoring ${done} of ${total} against your resume — about ${estimateScreening(total - done).minutes} min left.`}
           </p>
           <button
             type="button"
             onClick={onCancel}
             className="text-sm text-muted underline underline-offset-2 hover:text-text"
+            title="Everything scored so far is kept — the rest simply stay unscored."
           >
             Stop
           </button>

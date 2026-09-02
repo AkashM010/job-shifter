@@ -31,6 +31,10 @@ const KEYS = {
   geminiModel: "jobsifter.gemini.model.v1",
   profile: "jobsifter.profile.v2",
   geminiRequests: "jobsifter.gemini.requests.v1",
+  // Remembers that this device has entered the shared passphrase, so a friend
+  // is asked once rather than on every visit. The real check is a httpOnly
+  // cookie the server sets; this only stops the gate re-rendering.
+  unlocked: "jobsifter.unlocked.v1",
 } as const;
 
 export const DAILY_CALL_ESTIMATE = 33;
@@ -53,6 +57,8 @@ export interface StoreSnapshot {
   geminiRequestsToday: number;
   /** The editable profile, with the contact block that never leaves here. */
   profile: StoredProfile | null;
+  /** This device has passed the shared passphrase gate before. */
+  unlocked: boolean;
 }
 
 /* ---------- raw access ---------- */
@@ -97,6 +103,7 @@ const SERVER_SNAPSHOT: StoreSnapshot = {
   geminiModel: "",
   geminiRequestsToday: 0,
   profile: null,
+  unlocked: false,
 };
 
 let cache: StoreSnapshot | null = null;
@@ -115,6 +122,7 @@ function build(): StoreSnapshot {
     geminiModel: read<string>(KEYS.geminiModel, ""),
     geminiRequestsToday: gemini.day === today() ? gemini.count : 0,
     profile: read<StoredProfile | null>(KEYS.profile, null),
+    unlocked: read<boolean>(KEYS.unlocked, false),
   };
 }
 
@@ -221,4 +229,10 @@ export function saveProfile(profile: StoredProfile): void {
 
 export function clearProfile(): void {
   write(KEYS.profile, null);
+}
+
+/* ---------- the shared passphrase gate ---------- */
+
+export function setUnlocked(value: boolean): void {
+  write(KEYS.unlocked, value);
 }

@@ -33,6 +33,7 @@ function job(overrides: Partial<Job> = {}): Job {
     contractTime: null,
     category: "IT Jobs",
     looksRemote: false,
+    foundVia: ["support engineer"],
     degree: "unmentioned",
     ...overrides,
   };
@@ -40,7 +41,7 @@ function job(overrides: Partial<Job> = {}): Job {
 
 function request(overrides: Partial<SearchRequest> = {}): SearchRequest {
   return {
-    what: "support engineer",
+    whats: ["support engineer"],
     where: "",
     countries: ["in"],
     salaryFloors: {},
@@ -48,6 +49,7 @@ function request(overrides: Partial<SearchRequest> = {}): SearchRequest {
     excludeCompanies: [],
     maxDaysOld: 30,
     pages: 1,
+    perPage: 50,
     ...overrides,
   };
 }

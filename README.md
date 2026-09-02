@@ -6,7 +6,9 @@ and why.
 
 Your name, email and phone number never leave your browser.
 
-Runs on your own machine. No hosting, no sign-in, no database: those start at phase 3.
+Runs on your own machine, or on Vercel behind a single shared passphrase — see
+[DEPLOY.md](DEPLOY.md). No accounts and no database either way: everything each person
+accumulates lives in their own browser.
 
 ## Run it
 
@@ -68,13 +70,75 @@ in. There's an *"Or type it in yourself"* route that skips the upload entirely.
 
 ### 3 · Search and fit scoring
 
-Your job titles appear as one-click chips on the search box. Cheap filters run first, AI
-second — that ordering is the whole trick. Only postings that passed the free checks are
+Your job titles appear as one-click chips on the search box, plus a **Search all N titles**
+button that runs one request per title and merges the results.
+
+> **Why one request per title, not one box with several?** Adzuna ANDs the words in a single
+> `what`. Measured live: `QA Analyst` returned **344** results; `QA Analyst Automation Tester`
+> returned **1**. Its `what_or` parameter is no better — it ORs individual *words*, so those two
+> titles returned **49,324** results. Separate requests are the only correct way.
+
+**How duplicates are handled**, because getting this wrong silently costs you a job:
+
+| Tier | What it does | Reported? |
+|---|---|---|
+| **Exact** | Same Adzuna id under several titles → merged into one | No — nothing was lost |
+| **Fallible** | *Different* ids sharing title, employer and city → set aside | **Yes**, in the rejected pile |
+
+The exact tier keys on Adzuna's id and nothing else. It has to: the same posting comes back with
+*different* title markup per search (Adzuna wraps matched terms in `<strong>`) and a different
+`redirect_url` (per-request tracking token). On a live two-title search, 3 postings appeared in
+both and **not one** had a matching raw title or URL — matching on either would have missed all
+three.
+
+The fallible tier is a *guess* that two records describe one job. On the same live search it
+touched 5 of 97, and not all were plainly reposts. So every one is listed with its reason and a
+link, and the wording admits it: *"may be a repost, or may be a second opening, so check both."*
+
+A posting that matched several of your titles carries a badge saying so — a role sitting across
+several things you can do is usually a better fit.
+
+Cheap filters run first, AI second — that ordering is the whole trick. Only postings that passed the free checks are
 worth an allowance on, and a posting with too little text to judge is skipped without
 spending a request at all.
 
 Each result gets a fit score out of 100, one sentence on why, and the specific strengths and
 gaps behind it. Results rank by fit.
+
+**Results per country is a free number, and it's your cheapest lever.** Adzuna honours anything
+up to 50 exactly (asked for 10, got 10) and silently caps above it (asked for 200, got 50). So:
+
+| You type | You get | API calls |
+|---|---|---|
+| 12 | **exactly 12** | 1 |
+| 50 | 50 | 1 |
+| 120 | 150 — rounded up to whole pages | 3 |
+
+Under 50 costs the same single call as 50 does, but leaves far less for the AI to score. Setting
+20 instead of 50 turns a five-title search from ~200 postings into ~80 — from 16 minutes of
+scoring down to about 6, for free.
+
+**Long lists are paged and compact.** Above 25 results the list pages, with Previous/Next and a
+"Showing 26–50 of 196" counter top and bottom. Above 20 results cards collapse to a scannable
+line — title, company, badges, fit score, buttons — with **More** on any single card to open it
+without leaving compact mode, and a **Show details** toggle for the whole page.
+
+**Scoring a big pile is your call.** Five titles returns ~200 postings, and Google's free tier
+allows about 15 AI requests a minute — so scoring all of them is ~16 minutes and ~200 requests.
+The rate limit is the wall, not our concurrency, so that cannot be made faster, only made a
+choice. Above ~40 postings the app stops and shows the real numbers first:
+
+> 196 postings passed the free filters. Scoring them all would take about 16 minutes and 196 AI
+> requests.
+> **[Score the newest 40 ~3 min] [40] [Score the remaining 196 ~16 min] [Don't score]**
+
+**Scoring is in batches.** Score 40, and the box comes back saying *"156 postings still unscored,
+after the 40 you have already done"* — earlier scores are kept, and nothing is re-scored. Stopping
+mid-run keeps everything scored so far too.
+
+**"Newest" means most recently posted**, not best. The list is ordered by date until it is scored,
+so a strong match posted three weeks ago sits outside any subset you pick — the box says so. The
+count is editable; 40 is only a starting point.
 
 ## What is sent to Google, exactly
 

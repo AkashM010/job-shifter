@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import JobCard from "./JobCard";
 import RejectedPile from "./RejectedPile";
+import ResultsList from "./ResultsList";
+import ScreeningGate from "./ScreeningGate";
 import ScreeningStatus from "./ScreeningStatus";
 import SearchForm from "./SearchForm";
 import SearchQuality from "./SearchQuality";
@@ -10,7 +11,12 @@ import SetupNotice from "./SetupNotice";
 import KeyPanel from "./gemini/KeyPanel";
 import ProfilePanel from "./profile/ProfilePanel";
 import { FILTERABLE_VERDICT } from "@/lib/degree";
-import { screenAll, type RunOutcome, type RunProgress } from "@/lib/gemini/run";
+import {
+  ASK_BEFORE_SCREENING,
+  screenAll,
+  type RunOutcome,
+  type RunProgress,
+} from "@/lib/gemini/run";
 import type { ScreenResult } from "@/lib/gemini/screen";
 import { buildMaskedProfile, isUsable } from "@/lib/profile/masked";
 import { toRequest, type FormState } from "@/lib/form";
@@ -23,6 +29,7 @@ import {
   recordGeminiRequests,
   saveForm,
   saveGeminiKey,
+  setUnlocked,
   toggleHidden,
   toggleSaved,
   useJobStore,
@@ -53,6 +60,7 @@ export default function JobSifter() {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
   const [needsSetup, setNeedsSetup] = useState(false);
+  const [allowanceGone, setAllowanceGone] = useState(false);
   const [response, setResponse] = useState<SearchResponse | null>(null);
   const [view, setView] = useState<View>("results");
   const [screening, setScreening] = useState<ScreeningState>(IDLE_SCREENING);
@@ -63,6 +71,14 @@ export default function JobSifter() {
    * they are reading get recorded as seen.
    */
   const [seenSnapshot, setSeenSnapshot] = useState<Set<string>>(new Set());
+  /** Bumped per search so the results list remounts: page 1, density re-chosen. */
+  const [searchNonce, setSearchNonce] = useState(0);
+  /**
+   * Postings waiting on the user's say-so. A five-title search can return two
+   * hundred, which is ~16 minutes and 200 AI requests — far too much to start
+   * on its own from a button that only mentioned Adzuna calls.
+   */
+  const [pendingScreening, setPendingScreening] = useState<Job[]>([]);
 
   const updateForm = useCallback((next: FormState) => saveForm(next), []);
 
@@ -85,12 +101,14 @@ export default function JobSifter() {
 
       const controller = new AbortController();
       abortRef.current = controller;
-      setScreening({
+      // Keep whatever is already scored. Scoring happens in batches now, and
+      // starting the second one must not blank the first one's fit scores.
+      setScreening((s) => ({
+        ...s,
         running: true,
         progress: { done: 0, total: jobs.length },
-        results: new Map(),
         outcome: null,
-      });
+      }));
 
       const outcome = await screenAll({
         jobs,
@@ -107,33 +125,45 @@ export default function JobSifter() {
       // A model swapped mid-run is remembered, so the next search does not
       // rediscover the missing one job at a time.
       if (outcome.switchedModel) saveGeminiKey(geminiKey, outcome.switchedModel);
-      setScreening({ running: false, progress: null, results: outcome.results, outcome });
+      setScreening((s) => ({
+        running: false,
+        progress: null,
+        results: new Map([...s.results, ...outcome.results]),
+        outcome,
+      }));
       abortRef.current = null;
     },
     [canScreen, masked, geminiKey, geminiModel],
   );
 
-  const search = useCallback(async () => {
+  const search = useCallback(async (whats: string[]) => {
     abortRef.current?.abort();
     setStatus("searching");
     setError(null);
     setNeedsSetup(false);
+    setAllowanceGone(false);
     setView("results");
     setScreening(IDLE_SCREENING);
+    setPendingScreening([]);
+    setSearchNonce((n) => n + 1);
 
     let data: SearchResponse | null = null;
     try {
       const res = await fetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(toRequest(form)),
+        body: JSON.stringify(toRequest(form, whats)),
       });
       const body = (await res.json()) as SearchResponse | ApiError;
 
       if (!res.ok) {
         const err = body as ApiError;
+        // A stale gate cookie sends the user back to the passphrase screen
+        // rather than showing a search error they cannot act on.
+        if (err.locked) setUnlocked(false);
         setError(err.error ?? "The search could not be completed.");
         setNeedsSetup(err.needsSetup === true);
+        setAllowanceGone(err.allowanceExhausted === true);
         setResponse(null);
         return;
       }
@@ -158,11 +188,27 @@ export default function JobSifter() {
           !hidden.has(job.id) &&
           !(form.hideDegreeRequired && job.degree === FILTERABLE_VERDICT),
       );
-      void runScreening(worth);
+      // Small piles just run. Big ones ask first — the cost is the user's.
+      if (worth.length > ASK_BEFORE_SCREENING) setPendingScreening(worth);
+      else void runScreening(worth);
     }
   }, [form, hidden, runScreening]);
 
   const cancelScreening = useCallback(() => abortRef.current?.abort(), []);
+
+  const startPending = useCallback(
+    (howMany?: number) => {
+      // The list arrives newest-first — sort_by=date at the feed, sortByDate
+      // after merging titles — so a subset is the most RECENT n, not the best
+      // n. The gate says so; nothing knows which are best before scoring.
+      const jobs = howMany ? pendingScreening.slice(0, howMany) : pendingScreening;
+      // Whatever is left stays pending, so the gate comes back offering the
+      // remainder rather than stranding the user with no way to score on.
+      setPendingScreening(howMany ? pendingScreening.slice(howMany) : []);
+      void runScreening(jobs);
+    },
+    [pendingScreening, runScreening],
+  );
 
   /**
    * The last cheap filters run here rather than on the server, because what you
@@ -241,10 +287,16 @@ export default function JobSifter() {
       {needsSetup && <SetupNotice />}
 
       {error && !needsSetup && (
-        <div className="rounded-xl border border-bad bg-bad-soft p-4">
+        <div
+          className={`rounded-xl border p-4 ${
+            allowanceGone ? "border-warn bg-warn-soft" : "border-bad bg-bad-soft"
+          }`}
+        >
           <p className="text-sm font-medium text-text">{error}</p>
-          <p className="mt-1 text-sm text-muted">
-            Nothing was lost &mdash; adjust the search and try again.
+          <p className="mt-1 text-sm leading-relaxed text-muted">
+            {allowanceGone
+              ? "Nothing to fix, and nothing to retry today. Your profile, saved jobs and history are all still here."
+              : "Nothing was lost — adjust the search and try again."}
           </p>
         </div>
       )}
@@ -302,29 +354,36 @@ export default function JobSifter() {
 
           {view === "results" && (
             <>
+              {pendingScreening.length > 0 && !screening.running && (
+                <ScreeningGate
+                  count={pendingScreening.length}
+                  alreadyScored={screening.results.size}
+                  defaultSome={ASK_BEFORE_SCREENING}
+                  onScoreSome={startPending}
+                  onScoreAll={() => startPending()}
+                  onSkip={() => setPendingScreening([])}
+                />
+              )}
               <ScreeningStatus state={screening} onCancel={cancelScreening} />
               <SearchQuality
                 jobs={[...visible, ...allRejected.map((r) => r.job)]}
                 rejected={allRejected}
                 form={form}
+                response={response}
               />
               <RejectedPile rejected={allRejected} onShowSeen={showSeenAnyway} />
             </>
           )}
 
           {listed.length > 0 ? (
-            <div className="space-y-3">
-              {listed.map((job) => (
-                <JobCard
-                  key={job.id}
-                  job={job}
-                  screen={screening.results.get(job.id)}
-                  saved={Boolean(saved[job.id])}
-                  onToggleSave={toggleSaved}
-                  onHide={toggleHidden}
-                />
-              ))}
-            </div>
+            <ResultsList
+              key={`${view}-${searchNonce}`}
+              jobs={listed}
+              screening={screening.results}
+              saved={saved}
+              onToggleSave={toggleSaved}
+              onHide={toggleHidden}
+            />
           ) : (
             <EmptyState view={view} rejectedCount={allRejected.length} fetched={response.fetched} />
           )}

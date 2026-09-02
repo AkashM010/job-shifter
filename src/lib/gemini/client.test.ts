@@ -145,6 +145,7 @@ function job(overrides: Partial<Job> = {}): Job {
     contractTime: null,
     category: null,
     looksRemote: false,
+    foundVia: ["support engineer"],
     degree: "unmentioned",
     ...overrides,
   };

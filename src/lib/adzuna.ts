@@ -3,7 +3,8 @@ import { readDegreeRequirement } from "./degree";
 import type { Job, SalaryBasis } from "./types";
 
 const BASE = "https://api.adzuna.com/v1/api/jobs";
-const RESULTS_PER_PAGE = 50;
+/** Adzuna's ceiling for one request, verified live. */
+export const MAX_RESULTS_PER_PAGE = 50;
 const TIMEOUT_MS = 15_000;
 
 /** Shape of the bits of Adzuna's response we actually read. */
@@ -23,10 +24,21 @@ interface AdzunaResult {
   contract_time?: string;
 }
 
+/**
+ * The job-board allowance is ~1,000 calls a month — about 33 a day — and it is
+ * ONE pool shared by everyone with the link (PRD §08). When it runs out the
+ * cause is usually somebody else's searches, not a fault, so the wording says
+ * so plainly and says when it comes back.
+ */
+export const SHARED_ALLOWANCE_MESSAGE =
+  "The shared daily search allowance is used up. Everyone using this link draws on the same ~33 searches a day, so this resets tomorrow — nothing is broken, and your profile and saved jobs are untouched.";
+
 export class AdzunaError extends Error {
   constructor(
     message: string,
     readonly status?: number,
+    /** True when the shared pool is exhausted rather than a transient fault. */
+    readonly allowanceExhausted = false,
   ) {
     super(message);
     this.name = "AdzunaError";
@@ -111,6 +123,7 @@ function normalise(r: AdzunaResult, code: CountryCode): Job | null {
     contractTime: r.contract_time ?? null,
     category: r.category?.label ?? null,
     looksRemote: looksRemote(title, description, location),
+    foundVia: [],
     degree: readDegreeRequirement(title, description),
   };
 }
@@ -121,6 +134,8 @@ export interface FetchOptions {
   where: string;
   maxDaysOld: number;
   page: number;
+  /** 1-50. Anything higher is silently served as 50. */
+  perPage: number;
 }
 
 /**
@@ -139,7 +154,10 @@ export async function fetchPage(opts: FetchOptions): Promise<Job[]> {
   const url = new URL(`${BASE}/${opts.code}/search/${opts.page}`);
   url.searchParams.set("app_id", appId);
   url.searchParams.set("app_key", appKey);
-  url.searchParams.set("results_per_page", String(RESULTS_PER_PAGE));
+  url.searchParams.set(
+    "results_per_page",
+    String(Math.min(Math.max(opts.perPage, 1), MAX_RESULTS_PER_PAGE)),
+  );
   url.searchParams.set("content-type", "application/json");
   url.searchParams.set("sort_by", "date");
   if (opts.what.trim()) url.searchParams.set("what", opts.what.trim());
@@ -160,10 +178,18 @@ export async function fetchPage(opts: FetchOptions): Promise<Job[]> {
 
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) {
+      const body = await res.text().catch(() => "");
+      if (/quota|limit|exceed/i.test(body)) {
+        throw new AdzunaError(SHARED_ALLOWANCE_MESSAGE, res.status, true);
+      }
       throw new AdzunaError("Adzuna rejected the app id or key.", res.status);
     }
     if (res.status === 429) {
-      throw new AdzunaError("Adzuna's rate limit is used up for now.", res.status);
+      // Adzuna returns 429 both for going too fast and for the allowance being
+      // gone. The allowance is shared between everyone using this link, so the
+      // message has to say that — "rate limited" reads like our bug, when in
+      // fact someone else may simply have used today's searches.
+      throw new AdzunaError(SHARED_ALLOWANCE_MESSAGE, res.status, true);
     }
     throw new AdzunaError(`Adzuna returned an error (${res.status}).`, res.status);
   }
