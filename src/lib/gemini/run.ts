@@ -76,6 +76,8 @@ export interface RunOptions {
   jobs: Job[];
   apiKey: string;
   maskedProfile: string;
+  /** From the profile, so the seniority cap can be enforced in code. */
+  candidateYears: number;
   onProgress?: (progress: RunProgress) => void;
   onResult?: (result: ScreenResult) => void;
   signal?: AbortSignal;
@@ -122,6 +124,7 @@ export async function screenAll(options: RunOptions): Promise<RunOutcome> {
         const outcome = await screenJob({
           apiKey: options.apiKey,
           maskedProfile: options.maskedProfile,
+          candidateYears: options.candidateYears,
           job,
           signal: options.signal,
           preferredModel: model,

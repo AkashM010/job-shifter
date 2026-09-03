@@ -118,6 +118,23 @@ Under 50 costs the same single call as 50 does, but leaves far less for the AI t
 20 instead of 50 turns a five-title search from ~200 postings into ~80 — from 16 minutes of
 scoring down to about 6, for free.
 
+**Two things cap a fit score, enforced in code.** A prompt is a request; models drift, so both
+are clamped after the model answers:
+
+- **Seniority.** If the posting states a minimum and you are short, the score is capped — 65 for
+  1–2 years short, 45 for 3–5, 25 for 6+ — and the gap is named. A posting that states no
+  minimum is never capped; silence is not a requirement.
+- **Title-only scores.** Measured on a real posting: *Quality Automation Engineer Level 2b* at
+  Costco returned 500 characters of *"About Costco Wholesale: a multi-billion-dollar global
+  retailer…"* — company blurb, no duties, no requirements. It scored **85 on the job title
+  alone**, while the real advert wanted 8+ years. Large employers open this way often, so any
+  score built on boilerplate is now capped at **50** and badged **"Scored on title only"**.
+
+**Mark what you applied to.** Press **Mark applied** on a job and it turns green, gains an
+"Applied 2 hours ago" badge, and joins the **Applied** tab — sorted newest-first, so the top row
+is where you stopped. The mark survives new searches and browser restarts, so coming back a day
+later you can see exactly how far you got. Stored per browser like everything else.
+
 **Long lists are paged and compact.** Above 25 results the list pages, with Previous/Next and a
 "Showing 26–50 of 196" counter top and bottom. Above 20 results cards collapse to a scannable
 line — title, company, badges, fit score, buttons — with **More** on any single card to open it

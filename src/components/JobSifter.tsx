@@ -30,6 +30,7 @@ import {
   saveForm,
   saveGeminiKey,
   setUnlocked,
+  toggleApplied,
   toggleHidden,
   toggleSaved,
   useJobStore,
@@ -37,7 +38,7 @@ import {
 import type { ApiError, Job, RejectedJob, SearchResponse } from "@/lib/types";
 
 type Status = "idle" | "searching" | "done";
-type View = "results" | "saved";
+type View = "results" | "saved" | "applied";
 
 export interface ScreeningState {
   running: boolean;
@@ -55,7 +56,8 @@ const IDLE_SCREENING: ScreeningState = {
 
 export default function JobSifter() {
   const store = useJobStore();
-  const { form, seen, hidden, saved, callsToday, geminiKey, geminiModel, profile } = store;
+  const { form, seen, hidden, saved, applied, callsToday, geminiKey, geminiModel, profile } =
+    store;
 
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +116,7 @@ export default function JobSifter() {
         jobs,
         apiKey: geminiKey,
         maskedProfile: masked.text,
+        candidateYears: profile?.yearsExperience ?? 0,
         startingModel: geminiModel || undefined,
         signal: controller.signal,
         onProgress: (progress) => setScreening((s) => ({ ...s, progress })),
@@ -133,7 +136,7 @@ export default function JobSifter() {
       }));
       abortRef.current = null;
     },
-    [canScreen, masked, geminiKey, geminiModel],
+    [canScreen, masked, geminiKey, geminiModel, profile],
   );
 
   const search = useCallback(async (whats: string[]) => {
@@ -247,7 +250,11 @@ export default function JobSifter() {
   })();
 
   const savedJobs = Object.values(saved);
-  const listed = view === "saved" ? savedJobs : visible;
+  // Most recent first: the top row is literally where you stopped last time.
+  const appliedJobs = Object.values(applied)
+    .sort((a, b) => b.at - a.at)
+    .map((entry) => entry.job);
+  const listed = view === "saved" ? savedJobs : view === "applied" ? appliedJobs : visible;
 
   const showSeenAnyway = useCallback(() => saveForm({ ...form, excludeSeen: false }), [form]);
 
@@ -345,12 +352,31 @@ export default function JobSifter() {
               >
                 Saved ({savedJobs.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setView("applied")}
+                aria-pressed={view === "applied"}
+                className={
+                  view === "applied"
+                    ? "rounded-md bg-accent px-3 py-1 text-sm font-medium text-accent-fg"
+                    : "rounded-md px-3 py-1 text-sm text-muted hover:text-text"
+                }
+              >
+                Applied ({appliedJobs.length})
+              </button>
             </div>
             <p className="text-sm text-muted">
               {plural(response.fetched, "posting")} fetched &middot;{" "}
               {plural(response.callsUsed, "API call")} spent
             </p>
           </div>
+
+          {view === "applied" && appliedJobs.length > 0 && (
+            <p className="rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm leading-relaxed text-muted">
+              Newest first &mdash; the top one is where you left off. These survive new searches
+              and browser restarts, and live in this browser like everything else.
+            </p>
+          )}
 
           {view === "results" && (
             <>
@@ -381,7 +407,9 @@ export default function JobSifter() {
               jobs={listed}
               screening={screening.results}
               saved={saved}
+              applied={applied}
               onToggleSave={toggleSaved}
+              onToggleApplied={toggleApplied}
               onHide={toggleHidden}
             />
           ) : (
@@ -407,6 +435,16 @@ function EmptyState({
       <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
         Nothing saved yet. Press <strong className="text-text">Save</strong> on a job to keep it
         here.
+      </p>
+    );
+  }
+
+  if (view === "applied") {
+    return (
+      <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
+        Nothing marked applied yet. Press <strong className="text-text">Mark applied</strong> on a
+        job after you send it off, and it will be listed here newest-first so you can see where
+        you got to.
       </p>
     );
   }

@@ -14,6 +14,9 @@ interface Props {
   saved: boolean;
   /** Collapsed to a scannable line. Long lists default to this. */
   compact?: boolean;
+  /** When this job was applied to, if it was. */
+  appliedAt?: number;
+  onToggleApplied: (job: Job) => void;
   onToggleSave: (job: Job) => void;
   onHide: (id: string) => void;
 }
@@ -87,7 +90,9 @@ export default function JobCard({
   screen,
   saved,
   compact = false,
+  appliedAt,
   onToggleSave,
+  onToggleApplied,
   onHide,
 }: Props) {
   // Per-card override, so one interesting row can be opened without leaving
@@ -105,7 +110,13 @@ export default function JobCard({
     job.description.length > 260 ? `${job.description.slice(0, 260).trimEnd()}...` : job.description;
 
   return (
-    <article className="rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong">
+    <article
+      className={
+        appliedAt
+          ? "rounded-xl border border-good bg-good-soft/30 p-4 transition-colors"
+          : "rounded-xl border border-border bg-surface p-4 transition-colors hover:border-border-strong"
+      }
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-base font-semibold leading-snug">
@@ -152,6 +163,27 @@ export default function JobCard({
         {job.contractTime && <Badge>{humanise(job.contractTime)}</Badge>}
         {job.contractType && <Badge>{humanise(job.contractType)}</Badge>}
         {posted && <Badge>Posted {posted}</Badge>}
+        {screen?.judgedOn === "title_only" && (
+          <Badge
+            tone="bad"
+            title="The 500 characters this feed returned were company boilerplate — no duties, no requirements. The score reflects the job title and nothing else, so it is capped at 50. Open the posting to see what the role actually asks for."
+          >
+            Scored on title only
+          </Badge>
+        )}
+        {screen?.yearsRequired && (
+          <Badge
+            tone="warn"
+            title={`The posting text asks for ${screen.yearsRequired}+ years. Where that is more than you have, the fit score is capped in code — not left to the model's judgement.`}
+          >
+            Wants {screen.yearsRequired}+ yrs
+          </Badge>
+        )}
+        {appliedAt && (
+          <Badge tone="good" title={new Date(appliedAt).toLocaleString()}>
+            Applied {formatPosted(new Date(appliedAt).toISOString())}
+          </Badge>
+        )}
         {job.foundVia.length > 1 && (
           <Badge
             tone="good"
@@ -201,6 +233,18 @@ export default function JobCard({
         >
           Open posting
         </a>
+        <button
+          type="button"
+          onClick={() => onToggleApplied(job)}
+          aria-pressed={Boolean(appliedAt)}
+          className={
+            appliedAt
+              ? "rounded-lg border border-good bg-good-soft px-3 py-1.5 text-sm font-medium text-good"
+              : "rounded-lg border border-border-strong px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:border-good hover:text-good"
+          }
+        >
+          {appliedAt ? "Applied ✓" : "Mark applied"}
+        </button>
         <button
           type="button"
           onClick={() => onToggleSave(job)}

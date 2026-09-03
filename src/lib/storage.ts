@@ -35,6 +35,10 @@ const KEYS = {
   // is asked once rather than on every visit. The real check is a httpOnly
   // cookie the server sets; this only stops the gate re-rendering.
   unlocked: "jobsifter.unlocked.v1",
+  // Which jobs you actually applied to, and WHEN. The timestamp is the point:
+  // "did I apply to this" is answered by a flag, but "where did I stop last
+  // night" is only answered by an order.
+  applied: "jobsifter.applied.v1",
 } as const;
 
 export const DAILY_CALL_ESTIMATE = 33;
@@ -59,6 +63,15 @@ export interface StoreSnapshot {
   profile: StoredProfile | null;
   /** This device has passed the shared passphrase gate before. */
   unlocked: boolean;
+  /** Applied jobs, keyed by id. Stores the whole posting so the Applied list
+   *  works without re-running the search that found it. */
+  applied: Record<string, AppliedJob>;
+}
+
+export interface AppliedJob {
+  job: Job;
+  /** Epoch ms. Sorting by this is what tells you where you left off. */
+  at: number;
 }
 
 /* ---------- raw access ---------- */
@@ -104,6 +117,7 @@ const SERVER_SNAPSHOT: StoreSnapshot = {
   geminiRequestsToday: 0,
   profile: null,
   unlocked: false,
+  applied: {},
 };
 
 let cache: StoreSnapshot | null = null;
@@ -123,6 +137,7 @@ function build(): StoreSnapshot {
     geminiRequestsToday: gemini.day === today() ? gemini.count : 0,
     profile: read<StoredProfile | null>(KEYS.profile, null),
     unlocked: read<boolean>(KEYS.unlocked, false),
+    applied: read<Record<string, AppliedJob>>(KEYS.applied, {}),
   };
 }
 
@@ -235,4 +250,24 @@ export function clearProfile(): void {
 
 export function setUnlocked(value: boolean): void {
   write(KEYS.unlocked, value);
+}
+
+/* ---------- applied ---------- */
+
+/**
+ * Marks or unmarks a job as applied to.
+ *
+ * The timestamp is not decoration. The problem this solves is coming back after
+ * a break and not knowing which one you stopped on — a flag cannot answer that,
+ * an order can.
+ */
+export function toggleApplied(job: Job): void {
+  const applied = read<Record<string, AppliedJob>>(KEYS.applied, {});
+  if (applied[job.id]) delete applied[job.id];
+  else applied[job.id] = { job, at: Date.now() };
+  write(KEYS.applied, applied);
+}
+
+export function clearApplied(): void {
+  write(KEYS.applied, {});
 }

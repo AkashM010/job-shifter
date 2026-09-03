@@ -26,6 +26,26 @@ export interface ScreenResult {
   gaps: string[];
   /** "not_stated" whenever the visible text does not settle it. */
   degree: DegreeVerdict | "not_stated";
+  /**
+   * Years of experience the posting demands, when it says so. null when the
+   * visible text does not — which, on a 500-character snippet, is often.
+   *
+   * Separated from the fit score for the same reason the degree is: a number
+   * the posting stated is a FACT, the score is a JUDGEMENT, and mixing them
+   * hides which one is which.
+   */
+  yearsRequired: number | null;
+  /**
+   * What the score could actually be based on.
+   *
+   * Measured on a real posting: "Quality Automation Engineer Level 2b" at Costco
+   * returned 500 characters of "About Costco Wholesale: a multi-billion-dollar
+   * global retailer..." — company boilerplate, no requirements, nothing about
+   * the work. It scored 85, on the title alone, while the real advert wanted 8+
+   * years. Large employers open this way often, so this is a whole class of
+   * posting, not one bad row.
+   */
+  judgedOn: "role_details" | "title_only";
   /** The model that answered — may be the fallback. */
   model: string;
 }
@@ -55,8 +75,19 @@ export const SCREEN_SCHEMA = {
       type: "string",
       enum: ["required", "equivalent", "preferred", "not_required", "not_stated"],
     },
+    yearsRequired: {
+      type: "integer",
+      description:
+        "Minimum years of experience the posting demands. Use 0 if the visible text does not state one — never guess.",
+    },
+    judgedOn: {
+      type: "string",
+      enum: ["role_details", "title_only"],
+      description:
+        "role_details if the text describes the actual work, duties or requirements. title_only if it is company boilerplate and the job title was all you had.",
+    },
   },
-  required: ["fit", "reason", "strengths", "gaps", "degree"],
+  required: ["fit", "reason", "strengths", "gaps", "degree", "yearsRequired", "judgedOn"],
 } as const;
 
 export function buildScreenPrompt(maskedProfile: string, job: Job): string {
@@ -71,12 +102,42 @@ Location: ${job.location}
 Text: ${job.description}
 
 YOUR TASK
-1. Score fit from 0-100: how well does this candidate's actual experience match
+1. Report **yearsRequired**: the minimum years of experience this posting
+   demands, if its text says so ("8+ years", "5-7 years", "minimum 4 years").
+   Use 0 when the visible text does not state one. Never guess a number.
+2. Score fit from 0-100: how well does this candidate's actual experience match
    what this role needs? Weigh the work they have done above job titles.
-2. Give one plain sentence saying why, addressed to the candidate as "you".
-3. List up to three genuine strengths for this role and up to three real gaps.
+3. Give one plain sentence saying why, addressed to the candidate as "you".
+4. List up to three genuine strengths for this role and up to three real gaps.
    A gap the posting does not mention is not a gap.
-4. Report the degree requirement ONLY if this posting's text states one.
+5. Report the degree requirement ONLY if this posting's text states one.
+
+WHAT YOU ARE ACTUALLY LOOKING AT
+Report **judgedOn**. Many large employers open with several paragraphs about the
+company, so 500 characters can be entirely "About us" with nothing about the
+job. If the text in front of you describes duties, requirements or the work
+itself, answer "role_details". If it is company blurb and the job TITLE was all
+you really had to go on, answer "title_only" — honestly, even when the title
+matches the candidate well.
+
+A title alone cannot support a confident score. Say so rather than scoring as if
+you had read the advert.
+
+HOW SENIORITY MUST AFFECT THE SCORE
+The candidate's own years are given above. When the posting states a minimum and
+the candidate is below it, that gap is the single biggest thing standing between
+them and an interview, and the score must show it:
+
+- Short by 1-2 years  -> cap the score at 65, and say so in gaps.
+- Short by 3-5 years  -> cap the score at 45, and say so in gaps.
+- Short by 6 or more  -> cap the score at 25, and say so in gaps.
+
+Do not score a role 80+ that asks for years the candidate plainly does not have,
+however well the skills line up. A high score on an application that will be
+filtered out on experience wastes the person's afternoon.
+
+If the posting states NO minimum, do not invent one and do not apply any cap —
+score on the work alone.
 
 CRITICAL RULE ABOUT THE DEGREE FIELD
 This posting text is truncated — it is roughly the first 500 characters of a
@@ -94,6 +155,34 @@ experience is offered in place of a degree. Use "preferred" for soft wording.
 Use "not_required" only when the text says outright that no degree is needed.
 
 Answer as JSON matching the schema.`;
+}
+
+/**
+ * The ceiling a fit score may reach when the posting asks for more years than
+ * the candidate has.
+ *
+ * The prompt asks for this too, but a prompt is a request and this is a rule.
+ * The same reasoning as the tailoring citation guard in PRD §10: models drift,
+ * a filter does not. A role wanting 8 years scored 85 for a 2-year candidate is
+ * what prompted this — an afternoon spent on an application that gets filtered
+ * on experience before anyone reads it.
+ */
+/**
+ * The ceiling for a score formed from a job title and company boilerplate.
+ *
+ * Not a punishment — a statement of what is knowable. A title match is weak
+ * evidence, and presenting it as 85 sends someone to an advert whose actual
+ * requirements they have never seen.
+ */
+export const TITLE_ONLY_CAP = 50;
+
+export function seniorityCap(yearsRequired: number | null, candidateYears: number): number {
+  if (!yearsRequired || candidateYears <= 0) return 100;
+  const short = yearsRequired - candidateYears;
+  if (short <= 0) return 100;
+  if (short <= 2) return 65;
+  if (short <= 5) return 45;
+  return 25;
 }
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
@@ -117,7 +206,12 @@ const DEGREE_VALUES = new Set([
   "not_stated",
 ]);
 
-export function parseScreenResponse(raw: string, jobId: string, model: string): ScreenResult {
+export function parseScreenResponse(
+  raw: string,
+  jobId: string,
+  model: string,
+  candidateYears = 0,
+): ScreenResult {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -138,13 +232,39 @@ export function parseScreenResponse(raw: string, jobId: string, model: string): 
     ? (body.degree as ScreenResult["degree"])
     : "not_stated";
 
+  // 0 and nonsense both mean "the text did not say", which is null here — a
+  // stated requirement and a missing one must never look the same.
+  const rawYears = Number(body.yearsRequired);
+  const yearsRequired =
+    Number.isFinite(rawYears) && rawYears > 0 && rawYears <= 50 ? Math.round(rawYears) : null;
+
+  const judgedOn = body.judgedOn === "title_only" ? "title_only" : "role_details";
+
+  const cap = Math.min(
+    seniorityCap(yearsRequired, candidateYears),
+    judgedOn === "title_only" ? TITLE_ONLY_CAP : 100,
+  );
+  const rawFit = clamp(body.fit, 0, 100, 0);
+  const fit = Math.min(rawFit, cap);
+
+  const gaps = stringList(body.gaps);
+  // If the cap bit and the model did not mention why, say it ourselves — a
+  // score that dropped without explanation is worse than one that never moved.
+  if (judgedOn === "title_only") {
+    gaps.unshift("the visible text was company blurb — nothing about the actual role");
+  } else if (fit < rawFit && !gaps.some((g) => /year|experien|senior/i.test(g))) {
+    gaps.unshift(`asks for ${yearsRequired}+ years, you have ${candidateYears}`);
+  }
+
   return {
     jobId,
-    fit: clamp(body.fit, 0, 100, 0),
+    fit,
     reason: typeof body.reason === "string" ? body.reason.trim() : "",
     strengths: stringList(body.strengths),
-    gaps: stringList(body.gaps),
+    gaps: gaps.slice(0, 3),
     degree,
+    yearsRequired,
+    judgedOn,
     model,
   };
 }
@@ -152,6 +272,8 @@ export function parseScreenResponse(raw: string, jobId: string, model: string): 
 export interface ScreenOptions {
   apiKey: string;
   maskedProfile: string;
+  /** Used to enforce the seniority cap in code, not only in the prompt. */
+  candidateYears: number;
   job: Job;
   signal?: AbortSignal;
   /** Set once a fallback has been chosen, so every later job uses it too
@@ -185,12 +307,17 @@ export async function screenJob(options: ScreenOptions): Promise<ScreenOutcome> 
 
   try {
     const raw = await call(model);
-    return { result: parseScreenResponse(raw, options.job.id, model) };
+    return { result: parseScreenResponse(raw, options.job.id, model, options.candidateYears) };
   } catch (error) {
     if (error instanceof GeminiError && error.kind === "model_missing" && model !== GEMINI.fallbackModel) {
       const raw = await call(GEMINI.fallbackModel);
       return {
-        result: parseScreenResponse(raw, options.job.id, GEMINI.fallbackModel),
+        result: parseScreenResponse(
+          raw,
+          options.job.id,
+          GEMINI.fallbackModel,
+          options.candidateYears,
+        ),
         switchedTo: GEMINI.fallbackModel,
       };
     }

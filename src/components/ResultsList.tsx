@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import JobCard from "./JobCard";
 import type { ScreenResult } from "@/lib/gemini/screen";
+import type { AppliedJob } from "@/lib/storage";
 import type { Job } from "@/lib/types";
 
 /**
@@ -91,11 +92,21 @@ interface Props {
   jobs: Job[];
   screening: Map<string, ScreenResult>;
   saved: Record<string, Job>;
+  applied: Record<string, AppliedJob>;
   onToggleSave: (job: Job) => void;
+  onToggleApplied: (job: Job) => void;
   onHide: (id: string) => void;
 }
 
-export default function ResultsList({ jobs, screening, saved, onToggleSave, onHide }: Props) {
+export default function ResultsList({
+  jobs,
+  screening,
+  saved,
+  applied,
+  onToggleSave,
+  onToggleApplied,
+  onHide,
+}: Props) {
   const [page, setPage] = useState(0);
   const [compact, setCompact] = useState(jobs.length >= COMPACT_FROM);
   const topRef = useRef<HTMLDivElement>(null);
@@ -139,7 +150,9 @@ export default function ResultsList({ jobs, screening, saved, onToggleSave, onHi
           screen={screening.get(job.id)}
           saved={Boolean(saved[job.id])}
           compact={compact}
+          appliedAt={applied[job.id]?.at}
           onToggleSave={onToggleSave}
+          onToggleApplied={onToggleApplied}
           onHide={onHide}
         />
       ))}
