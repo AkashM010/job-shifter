@@ -135,10 +135,87 @@ are clamped after the model answers:
 is where you stopped. The mark survives new searches and browser restarts, so coming back a day
 later you can see exactly how far you got. Stored per browser like everything else.
 
-**Long lists are paged and compact.** Above 25 results the list pages, with Previous/Next and a
-"Showing 26–50 of 196" counter top and bottom. Above 20 results cards collapse to a scannable
-line — title, company, badges, fit score, buttons — with **More** on any single card to open it
-without leaving compact mode, and a **Show details** toggle for the whole page.
+**A refresh no longer throws the search away.** Results and fit scores are kept in browser
+storage, so reloading the page brings back exactly what was on it — the same postings, the same
+scores, filtered the same way. A restored list says so, and says how old it is:
+
+> Showing **QA Engineer** from 12 minutes ago — kept so a refresh does not spend the API calls
+> or the scoring time again. Search again for newer postings.
+
+The reason this matters is cost. Those postings spent part of a ~33-a-day allowance shared by
+everyone, and scoring 200 of them is a quarter of an hour of AI time that has to be spent again
+from scratch. Previously all of it lived in page memory and vanished silently on F5.
+
+Two things go with it:
+
+- **Scores are dated against your profile.** A fit of 78 judged when you said two years is not a
+  fit of 78 once you say five. Each stored run remembers the exact profile text the model was
+  given, and if you have edited yours since, the scores are still shown — they were paid for —
+  but labelled *"judged against the earlier version of your profile"*. Same rule as the degree
+  badge: data that no longer applies must never render as data that does.
+- **Scoring in progress warns before you leave.** Scores flush to storage every 10 results, so a
+  reload mid-run loses at most ten — but it abandons the run, and the remaining minutes have to
+  be spent again. The browser asks first.
+
+If a search is too large for your browser's storage quota, it says so plainly rather than
+failing quietly: *"This search was too large for your browser to keep, so a refresh will lose
+it."* Everything else keeps working.
+
+Phase 3 moves this to the server (PRD §16), where it also survives clearing browser data and
+works across devices. The shape stored here is already the shape that moves.
+
+**A posting counts as "seen" when the *next* search runs, not when this one lands.** That
+ordering is load-bearing. Marking on arrival put postings into your history before you had read
+one, so a reload followed by the same search came back empty — every posting filtered as
+*already seen*, with the API calls spent anyway and nothing on screen explaining why.
+
+**One button shape, defined once.** The same seven-utility string had been pasted at eight call
+sites and each copy had drifted: Hide had lost its border, one control had become an underlined
+link, another had lost its weight. Shape now lives in `.btn` in `globals.css`; only *colour*
+varies at the call site, because colour carries meaning — `hover:border-good` on Mark applied,
+`border-bad bg-bad-soft` on a pressed Unhide. Inline links inside a sentence stay links.
+
+**Every list starts collapsed.** A collapsed card is the job's identity and nothing else —
+title, employer, place, fit score, and the badge row with the degree verdict in it. **Show
+more** on the card adds the verdict sentence, the strengths and gaps, and the advert. **Show
+details** in the toolbar opens the whole page; a card you opened on its own stays open
+regardless.
+
+Measured on a real posting at 1280px: **332px open, 156px collapsed — 53% of the list back.**
+
+There is one expansion control per card. An earlier version had **More** for the card and
+**Show more** for the text, which is two buttons for one question; two attempts before that
+trimmed the *description* instead — first to 260 characters, then to two clamped lines — and
+neither made the list scannable, because a card is mostly header and trimming the text saved a
+fifth of it.
+
+**Hiding is visible and reversible, and has its own tab.** There are three things you can do to
+a posting — save it, mark it applied, hide it — and until now only two of them had a list
+behind them. **Hidden** is the third: everything you have ever hidden, newest first, each card
+with **Unhide** on it, plus **Unhide all**. Hiding was previously a one-way door — the store
+kept ids and no posting, so a job hidden last week could be filtered out for good with nowhere
+to go and look at it.
+
+A hidden posting also appears in the filtered list of any search that returns it, with **Unhide**
+there too — the way back lives where the job is, not on the card that just disappeared. In
+**Saved** and **Applied** the card stays put, badged *Hidden from matches*: hiding a job must
+not erase the record of having applied to it. Previously Hide did nothing visible at all in
+those two tabs — it wrote the hide and left the card exactly as it was.
+
+*Ids hidden before this change still filter, and move into the new store the first time you
+hide or unhide that job again.*
+
+**Density and paging are separate controls.** They used to be one: the **Show details** toggle
+lived inside the pager, which only appears above 25 results — so a list of 20 to 25 collapsed
+every card and then offered no way to open them again. The toolbar now appears for any list,
+because cards start collapsed at any length.
+
+**Long pages have a jump control.** A small ↑/↓ pair sits in the bottom-right once the page is
+long enough to be worth jumping, and each arrow disappears once you are already at that end. A
+control that does nothing is worse than no control.
+
+**Long lists are paged.** Above 25 results the list pages, with Previous/Next and a
+"Showing 26–50 of 196" counter top and bottom.
 
 **Scoring a big pile is your call.** Five titles returns ~200 postings, and Google's free tier
 allows about 15 AI requests a minute — so scoring all of them is ~16 minutes and ~200 requests.
@@ -287,10 +364,11 @@ which is the only accurate figure.
 npm test --prefix job-sifter
 ```
 
-75 tests over the parts that decide whether this works and whether it is honest: the cheap
-filters, the Adzuna field mapping, the degree read, PDF column detection, contact stripping
-and the leak guard, profile extraction, and the Gemini failure handling. All run against
-stubs — no credentials, no API calls.
+114 tests over the parts that decide whether this works and whether it is honest: the cheap
+filters, the Adzuna field mapping, merging the same posting found under several titles, the
+degree read, PDF column detection, contact stripping and the leak guard, profile extraction,
+the Gemini failure handling, whether stored fit scores still match your profile, and how a
+restored search is dated. All run against stubs — no credentials, no API calls.
 
 ## Not in this build
 
@@ -315,6 +393,8 @@ src/
     SearchQuality.tsx       Degree breakdown + what each filter actually did
     ScreeningStatus.tsx     Progress, skips, and running out gracefully
     RejectedPile.tsx        What was filtered, and why
+    RestoredRun.tsx         Dates a search kept across a refresh, and its scores
+    ScrollNav.tsx           Jump to the top or bottom of a long page
     profile/                Upload, editable profile fields
     gemini/KeyPanel.tsx     Key setup and Test key
   lib/
@@ -322,7 +402,7 @@ src/
     degree.ts               The free degree read (§09)
     filters.ts              The cheap filters (§05 step 3)
     noop.ts                 What each filter could test, removed, left untested
-    storage.ts              localStorage as an external store
+    storage.ts              localStorage as an external store, incl. the last search
     resume/parse.ts         PDF/DOCX to text, column-aware
     profile/                contact stripping · AI extraction · masked profile
     gemini/                 config · client · screen · run

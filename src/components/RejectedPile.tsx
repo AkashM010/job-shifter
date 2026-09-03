@@ -8,6 +8,15 @@ interface Props {
   rejected: RejectedJob[];
   /** Offered when the seen filter is doing the cutting. */
   onShowSeen?: () => void;
+  /**
+   * Puts one hidden posting back.
+   *
+   * Hiding was previously a one-way door: a hidden job vanished from the
+   * matches list, and the only control that could undo it lived on the card
+   * that had just disappeared. This list is where the job now is, so this is
+   * where the way back belongs.
+   */
+  onUnhide?: (id: string) => void;
 }
 
 /** Most-cut reason first, so the line leads with what is actually hurting. */
@@ -28,7 +37,7 @@ const MAX_SHOWN = 12;
  * strict one. With it, the user can see which rule is cutting too deep and
  * loosen it.
  */
-export default function RejectedPile({ rejected, onShowSeen }: Props) {
+export default function RejectedPile({ rejected, onShowSeen, onUnhide }: Props) {
   if (rejected.length === 0) return null;
 
   const grouped = group(rejected);
@@ -85,6 +94,18 @@ export default function RejectedPile({ rejected, onShowSeen }: Props) {
                       &middot; {job.company} &middot; {country(job.country).name}
                       {detail ? ` — ${detail}` : ""}
                     </span>
+                    {reason === "hidden_by_you" && onUnhide && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          onClick={() => onUnhide(job.id)}
+                          className="font-medium text-accent underline underline-offset-2"
+                        >
+                          Unhide
+                        </button>
+                      </>
+                    )}
                   </li>
                 ))}
               </ul>

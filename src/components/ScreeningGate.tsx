@@ -88,7 +88,7 @@ export default function ScreeningGate({
         <button
           type="button"
           onClick={onScoreAll}
-          className="rounded-lg border border-border-strong px-4 py-2 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-accent"
+          className="btn btn-lg hover:border-accent hover:text-accent"
         >
           Score the remaining {count}
           <span className="ml-1.5 text-faint">~{all.minutes} min</span>
@@ -96,7 +96,7 @@ export default function ScreeningGate({
         <button
           type="button"
           onClick={onSkip}
-          className="rounded-lg px-4 py-2 text-sm text-muted transition-colors hover:text-text"
+          className="btn btn-lg hover:border-accent hover:text-accent"
         >
           Don&rsquo;t score &mdash; just show the list
         </button>

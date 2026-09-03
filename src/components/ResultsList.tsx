@@ -14,75 +14,97 @@ import type { Job } from "@/lib/types";
  * DOM, with no way to tell where you are in it. So: pages of a fixed size, and
  * cards that collapse to a scannable line.
  *
- * Compact is the default only when the list is long enough to need it. A search
- * returning eight results should just show them.
+ * Cards start collapsed at every length — a collapsed card is the job's
+ * identity and its badges, which is what you scan a list for. Show details
+ * opens the whole page when you want to read rather than scan.
  *
  * Page state resets by remount — the caller keys this on the search — rather
  * than by an effect, so there is no render-then-correct flicker.
  */
 
 const PER_PAGE = 25;
-/** Below this the list is short enough to read as-is. */
-const COMPACT_FROM = 20;
 
-interface PagerProps {
+interface ToolbarProps {
   start: number;
   total: number;
   current: number;
   pageCount: number;
+  paged: boolean;
   onGo: (page: number) => void;
-  /** Only the top pager carries the density toggle. */
+  /** Absent when the list is too short for collapsing to be worth offering. */
   compact?: boolean;
   onToggleCompact?: () => void;
 }
 
-function Pager({
+/**
+ * The row above and below the list: where you are in it, how much of each card
+ * to show, and the way to the next page.
+ *
+ * The density toggle used to live inside the pager, so a list of 20 to 25
+ * results — long enough that every card started collapsed, short enough to fit
+ * on one page — collapsed the cards and then offered no way to open them all
+ * again. The two things are independent and are now rendered independently.
+ */
+function Toolbar({
   start,
   total,
   current,
   pageCount,
+  paged,
   onGo,
   compact,
   onToggleCompact,
-}: PagerProps) {
+}: ToolbarProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-muted">
-        Showing <strong className="text-text">{start + 1}</strong>&ndash;
-        <strong className="text-text">{Math.min(start + PER_PAGE, total)}</strong> of{" "}
-        {total.toLocaleString()}
+        {paged ? (
+          <>
+            Showing <strong className="text-text">{start + 1}</strong>&ndash;
+            <strong className="text-text">{Math.min(start + PER_PAGE, total)}</strong> of{" "}
+            {total.toLocaleString()}
+          </>
+        ) : (
+          <>
+            <strong className="text-text">{total.toLocaleString()}</strong> shown
+          </>
+        )}
       </p>
       <div className="flex items-center gap-2">
         {onToggleCompact && (
           <button
             type="button"
             onClick={onToggleCompact}
-            className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted transition-colors hover:border-accent hover:text-accent"
+            className="btn hover:border-accent hover:text-accent"
           >
             {compact ? "Show details" : "Compact"}
           </button>
         )}
-        <button
-          type="button"
-          onClick={() => onGo(current - 1)}
-          disabled={current === 0}
-          aria-label="Previous page"
-          className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          &larr; Previous
-        </button>
-        <span className="text-sm text-faint">
-          {current + 1} / {pageCount}
-        </span>
-        <button
-          type="button"
-          onClick={() => onGo(current + 1)}
-          disabled={current >= pageCount - 1}
-          aria-label="Next page"
-          className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted transition-colors hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Next &rarr;
-        </button>
+        {paged && (
+          <>
+            <button
+              type="button"
+              onClick={() => onGo(current - 1)}
+              disabled={current === 0}
+              aria-label="Previous page"
+              className="btn hover:border-accent hover:text-accent"
+            >
+              &larr; Previous
+            </button>
+            <span className="text-sm text-faint">
+              {current + 1} / {pageCount}
+            </span>
+            <button
+              type="button"
+              onClick={() => onGo(current + 1)}
+              disabled={current >= pageCount - 1}
+              aria-label="Next page"
+              className="btn hover:border-accent hover:text-accent"
+            >
+              Next &rarr;
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -93,9 +115,11 @@ interface Props {
   screening: Map<string, ScreenResult>;
   saved: Record<string, Job>;
   applied: Record<string, AppliedJob>;
+  /** Ids hidden from matches. Saved and Applied still list them, labelled. */
+  hidden: Set<string>;
   onToggleSave: (job: Job) => void;
   onToggleApplied: (job: Job) => void;
-  onHide: (id: string) => void;
+  onHide: (job: Job) => void;
 }
 
 export default function ResultsList({
@@ -103,12 +127,20 @@ export default function ResultsList({
   screening,
   saved,
   applied,
+  hidden,
   onToggleSave,
   onToggleApplied,
   onHide,
 }: Props) {
   const [page, setPage] = useState(0);
-  const [compact, setCompact] = useState(jobs.length >= COMPACT_FROM);
+  /**
+   * Every list starts collapsed, not only the long ones.
+   *
+   * A collapsed card is one row of identity and one row of badges, so twenty
+   * of them fit where five open ones did. Show details opens the page; a card
+   * opened on its own stays open regardless.
+   */
+  const [compact, setCompact] = useState(true);
   const topRef = useRef<HTMLDivElement>(null);
 
   const pageCount = Math.max(1, Math.ceil(jobs.length / PER_PAGE));
@@ -118,6 +150,9 @@ export default function ResultsList({
   const start = current * PER_PAGE;
   const shown = jobs.slice(start, start + PER_PAGE);
   const paged = jobs.length > PER_PAGE;
+  /** Cards start collapsed at any length, so the way to open them all has to be
+   *  offered at any length too. */
+  const collapsible = jobs.length > 0;
 
   function goTo(next: number) {
     setPage(Math.min(Math.max(next, 0), pageCount - 1));
@@ -129,17 +164,16 @@ export default function ResultsList({
     <div className="space-y-3">
       <div ref={topRef} className="scroll-mt-4" />
 
-      {paged && (
-        <Pager
+      {(paged || collapsible) && (
+        <Toolbar
           start={start}
           total={jobs.length}
           current={current}
           pageCount={pageCount}
+          paged={paged}
           onGo={goTo}
           compact={compact}
-          onToggleCompact={
-            jobs.length >= COMPACT_FROM ? () => setCompact((v) => !v) : undefined
-          }
+          onToggleCompact={collapsible ? () => setCompact((v) => !v) : undefined}
         />
       )}
 
@@ -149,6 +183,7 @@ export default function ResultsList({
           job={job}
           screen={screening.get(job.id)}
           saved={Boolean(saved[job.id])}
+          hidden={hidden.has(job.id)}
           compact={compact}
           appliedAt={applied[job.id]?.at}
           onToggleSave={onToggleSave}
@@ -158,11 +193,12 @@ export default function ResultsList({
       ))}
 
       {paged && (
-        <Pager
+        <Toolbar
           start={start}
           total={jobs.length}
           current={current}
           pageCount={pageCount}
+          paged
           onGo={goTo}
         />
       )}

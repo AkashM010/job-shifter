@@ -12,14 +12,35 @@ interface Props {
   /** Present once the AI has scored this posting. */
   screen?: ScreenResult;
   saved: boolean;
+  /**
+   * Hidden from the matches list.
+   *
+   * The card still renders in Saved and Applied — hiding something you applied
+   * to must not erase the record of having applied. So the state is shown
+   * rather than acted on, and the button undoes it. Pressing Hide used to do
+   * nothing visible at all in those tabs.
+   */
+  hidden?: boolean;
   /** Collapsed to a scannable line. Long lists default to this. */
   compact?: boolean;
   /** When this job was applied to, if it was. */
   appliedAt?: number;
   onToggleApplied: (job: Job) => void;
   onToggleSave: (job: Job) => void;
-  onHide: (id: string) => void;
+  onHide: (job: Job) => void;
 }
+
+/**
+ * A collapsed card is the identity of the job and nothing else: title,
+ * employer, place, fit score, and the badge row — the degree verdict included,
+ * because that is the one the tool exists for.
+ *
+ * Everything that takes vertical space to read — the verdict sentence, the
+ * strengths and gaps, the advert itself — is what Show more is for. Two earlier
+ * attempts trimmed the description instead, first to 260 characters and then to
+ * two clamped lines, and neither made the list scannable: the card is mostly
+ * header, so trimming the text saved a fifth of it.
+ */
 
 function Badge({
   tone = "neutral",
@@ -89,16 +110,22 @@ export default function JobCard({
   job,
   screen,
   saved,
+  hidden = false,
   compact = false,
   appliedAt,
   onToggleSave,
   onToggleApplied,
   onHide,
 }: Props) {
-  // Per-card override, so one interesting row can be opened without leaving
-  // compact mode for the whole list.
-  const [expanded, setExpanded] = useState(false);
-  const open = !compact || expanded;
+  /**
+   * Whether this card is open, once the reader has said so.
+   *
+   * null means "follow the list" — long lists start collapsed, short ones open.
+   * A choice made on one card sticks, so opening one interesting row does not
+   * expand the whole page and does not get undone by the density toggle.
+   */
+  const [override, setOverride] = useState<boolean | null>(null);
+  const open = override ?? !compact;
   const salary = formatSalary(job);
   // The model read the same 500 characters, but read them properly. Its verdict
   // wins where it committed to one; "not_stated" falls back to the pattern
@@ -106,8 +133,10 @@ export default function JobCard({
   const aiDecided = Boolean(screen && screen.degree !== "not_stated");
   const verdict: DegreeVerdict = aiDecided ? (screen!.degree as DegreeVerdict) : job.degree;
   const posted = formatPosted(job.postedAt);
-  const snippet =
-    job.description.length > 260 ? `${job.description.slice(0, 260).trimEnd()}...` : job.description;
+  const detail = Boolean(screen && (screen.strengths.length > 0 || screen.gaps.length > 0));
+  // Nothing to reveal means no button. A control that does nothing when pressed
+  // teaches the reader to distrust the rest of them.
+  const expandable = Boolean(job.description || screen?.reason || detail);
 
   return (
     <article
@@ -184,6 +213,14 @@ export default function JobCard({
             Applied {formatPosted(new Date(appliedAt).toISOString())}
           </Badge>
         )}
+        {hidden && (
+          <Badge
+            tone="bad"
+            title="Hidden from your matches. It stays here in Saved and Applied, because hiding a job must not erase the record of having applied to it. Press Unhide to put it back."
+          >
+            Hidden from matches
+          </Badge>
+        )}
         {job.foundVia.length > 1 && (
           <Badge
             tone="good"
@@ -197,7 +234,7 @@ export default function JobCard({
       {open && screen?.reason && (
         <div className="mt-3 overflow-hidden rounded-lg bg-surface-2 px-3 py-2">
           <p className="text-sm leading-relaxed break-words">{screen.reason}</p>
-          {(screen.strengths.length > 0 || screen.gaps.length > 0) && (
+          {detail && (
             <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs break-words">
               {screen.strengths.length > 0 && (
                 <p className="text-good">Fits: {screen.strengths.join(", ")}</p>
@@ -210,26 +247,26 @@ export default function JobCard({
         </div>
       )}
 
-      {open && snippet && (
-        <p className="mt-3 text-sm leading-relaxed text-muted break-words">{snippet}</p>
+      {open && job.description && (
+        <p className="mt-3 text-sm leading-relaxed text-muted break-words">{job.description}</p>
       )}
 
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
-        {compact && (
+        {expandable && (
           <button
             type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted transition-colors hover:border-accent hover:text-accent"
+            onClick={() => setOverride(!open)}
+            aria-expanded={open}
+            className="btn hover:border-accent hover:text-accent"
           >
-            {expanded ? "Less" : "More"}
+            {open ? "Show less" : "Show more"}
           </button>
         )}
         <a
           href={job.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="rounded-lg border border-accent px-3 py-1.5 text-sm font-medium text-accent transition-colors hover:bg-accent-soft"
+          className="btn border-accent text-accent hover:bg-accent-soft"
         >
           Open posting
         </a>
@@ -239,8 +276,8 @@ export default function JobCard({
           aria-pressed={Boolean(appliedAt)}
           className={
             appliedAt
-              ? "rounded-lg border border-good bg-good-soft px-3 py-1.5 text-sm font-medium text-good"
-              : "rounded-lg border border-border-strong px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:border-good hover:text-good"
+              ? "btn border-good bg-good-soft text-good"
+              : "btn hover:border-good hover:text-good"
           }
         >
           {appliedAt ? "Applied ✓" : "Mark applied"}
@@ -251,18 +288,28 @@ export default function JobCard({
           aria-pressed={saved}
           className={
             saved
-              ? "rounded-lg border border-accent bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent"
-              : "rounded-lg border border-border-strong px-3 py-1.5 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-accent"
+              ? "btn border-accent bg-accent-soft text-accent"
+              : "btn hover:border-accent hover:text-accent"
           }
         >
           {saved ? "Saved" : "Save"}
         </button>
         <button
           type="button"
-          onClick={() => onHide(job.id)}
-          className="rounded-lg px-3 py-1.5 text-sm text-faint transition-colors hover:text-bad"
+          onClick={() => onHide(job)}
+          aria-pressed={hidden}
+          title={
+            hidden
+              ? "Put this posting back in your matches."
+              : "Hide this posting from your matches. It stays in Saved and Applied, and the rejected list can put it back."
+          }
+          className={
+            hidden
+              ? "btn border-bad bg-bad-soft text-bad"
+              : "btn hover:border-bad hover:text-bad"
+          }
         >
-          Hide
+          {hidden ? "Unhide" : "Hide"}
         </button>
       </div>
     </article>

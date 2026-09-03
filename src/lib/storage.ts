@@ -2,8 +2,9 @@
 
 import { useSyncExternalStore } from "react";
 import { DEFAULT_FORM, type FormState } from "./form";
+import type { ScreenResult } from "./gemini/screen";
 import type { StoredProfile } from "./profile/types";
-import type { Job } from "./types";
+import type { Job, SearchResponse } from "./types";
 
 /**
  * Everything the user accumulates lives in their own browser. Phase 1 has no
@@ -20,7 +21,10 @@ import type { Job } from "./types";
 
 const KEYS = {
   seen: "jobsifter.seen.v1",
-  hidden: "jobsifter.hidden.v1",
+  // v1 held ids only, which meant a hidden job could never be listed — only
+  // filtered. v2 keeps the posting, the way saved and applied always have.
+  hidden: "jobsifter.hidden.v2",
+  hiddenLegacy: "jobsifter.hidden.v1",
   saved: "jobsifter.saved.v1",
   prefs: "jobsifter.prefs.v1",
   calls: "jobsifter.calls.v1",
@@ -39,6 +43,10 @@ const KEYS = {
   // "did I apply to this" is answered by a flag, but "where did I stop last
   // night" is only answered by an order.
   applied: "jobsifter.applied.v1",
+  // The last search and its fit scores. Kept apart from each other on purpose
+  // — see StoredRun.
+  lastRun: "jobsifter.lastrun.v1",
+  lastScores: "jobsifter.lastscores.v1",
 } as const;
 
 export const DAILY_CALL_ESTIMATE = 33;
@@ -46,7 +54,13 @@ export const DAILY_CALL_ESTIMATE = 33;
 export interface StoreSnapshot {
   /** Job ids surfaced by an earlier search. */
   seen: Set<string>;
+  /** Every hidden id, including ones stored before the posting was kept. This
+   *  is what the filters test, so nothing hidden stops being hidden. */
   hidden: Set<string>;
+  /** The hidden postings themselves, for the Hidden tab. A legacy id with no
+   *  posting behind it filters but cannot be listed until it comes back in a
+   *  search, at which point it is upgraded. */
+  hiddenJobs: Record<string, HiddenJob>;
   saved: Record<string, Job>;
   form: FormState;
   /** Adzuna calls spent from this browser today. */
@@ -71,6 +85,12 @@ export interface StoreSnapshot {
 export interface AppliedJob {
   job: Job;
   /** Epoch ms. Sorting by this is what tells you where you left off. */
+  at: number;
+}
+
+export interface HiddenJob {
+  job: Job;
+  /** Epoch ms, so the Hidden tab reads newest-first like Applied does. */
   at: number;
 }
 
@@ -109,6 +129,7 @@ interface CallLog {
 const SERVER_SNAPSHOT: StoreSnapshot = {
   seen: new Set(),
   hidden: new Set(),
+  hiddenJobs: {},
   saved: {},
   form: DEFAULT_FORM,
   callsToday: 0,
@@ -124,11 +145,16 @@ let cache: StoreSnapshot | null = null;
 const listeners = new Set<() => void>();
 
 function build(): StoreSnapshot {
+  const hiddenJobs = read<Record<string, HiddenJob>>(KEYS.hidden, {});
   const log = read<CallLog>(KEYS.calls, { day: today(), count: 0 });
   const gemini = read<CallLog>(KEYS.geminiRequests, { day: today(), count: 0 });
   return {
     seen: new Set(Object.keys(read<Record<string, number>>(KEYS.seen, {}))),
-    hidden: new Set(read<string[]>(KEYS.hidden, [])),
+    hidden: new Set([
+      ...Object.keys(hiddenJobs),
+      ...read<string[]>(KEYS.hiddenLegacy, []),
+    ]),
+    hiddenJobs,
     saved: read<Record<string, Job>>(KEYS.saved, {}),
     form: { ...DEFAULT_FORM, ...read<Partial<FormState>>(KEYS.prefs, {}) },
     callsToday: log.day === today() ? log.count : 0,
@@ -183,11 +209,45 @@ export function clearSeen(): void {
   write(KEYS.seen, {});
 }
 
-export function toggleHidden(id: string): void {
-  const hidden = new Set(read<string[]>(KEYS.hidden, []));
-  if (hidden.has(id)) hidden.delete(id);
-  else hidden.add(id);
-  write(KEYS.hidden, [...hidden]);
+/**
+ * Hides a posting, or unhides it if it is already hidden.
+ *
+ * Takes the whole posting rather than an id because hiding used to be a
+ * one-way trip into a set of ids: the job could be filtered out for good but
+ * never listed, so there was nowhere to go and undo it. Saved and applied have
+ * always kept the posting; this now matches them.
+ */
+export function toggleHidden(job: Job): void {
+  const hiddenJobs = read<Record<string, HiddenJob>>(KEYS.hidden, {});
+  if (hiddenJobs[job.id]) {
+    unhide(job.id);
+    return;
+  }
+  hiddenJobs[job.id] = { job, at: Date.now() };
+  write(KEYS.hidden, hiddenJobs);
+  dropLegacyHidden(job.id);
+}
+
+/** Puts a posting back. Only the id is needed, so this works from the rejected
+ *  list, where the posting itself is not to hand. */
+export function unhide(id: string): void {
+  const hiddenJobs = read<Record<string, HiddenJob>>(KEYS.hidden, {});
+  delete hiddenJobs[id];
+  write(KEYS.hidden, hiddenJobs);
+  dropLegacyHidden(id);
+}
+
+export function clearHidden(): void {
+  write(KEYS.hidden, {});
+  write(KEYS.hiddenLegacy, []);
+}
+
+/** Ids hidden before v2 kept the posting. They still filter, so they are only
+ *  removed when the same job is hidden or unhidden through the new store. */
+function dropLegacyHidden(id: string): void {
+  const legacy = read<string[]>(KEYS.hiddenLegacy, []);
+  if (!legacy.includes(id)) return;
+  write(KEYS.hiddenLegacy, legacy.filter((value) => value !== id));
 }
 
 export function toggleSaved(job: Job): void {
@@ -270,4 +330,172 @@ export function toggleApplied(job: Job): void {
 
 export function clearApplied(): void {
   write(KEYS.applied, {});
+}
+
+/* ---------- the last search, so a refresh does not throw it away ---------- */
+
+/**
+ * The last search and everything derived from it.
+ *
+ * Results used to live in React state alone, so a refresh discarded postings
+ * that cost part of a shared ~33-a-day Adzuna allowance to fetch and, once
+ * scored, a quarter of an hour of AI time to judge. Nothing on screen said so.
+ *
+ * PHASE 3 REPLACES THIS with the server-side history of PRD §16, which also
+ * survives clearing browser data and works across devices. The shape here is
+ * deliberately the shape that moves: a run, its scores, and the fingerprint
+ * that says whether those scores still describe the person reading them.
+ *
+ * Scores are stored under a SEPARATE key rather than inside the run. The run
+ * is written once and can be a megabyte; the scores are written repeatedly as
+ * they arrive and are a few tens of kilobytes. Together they would mean
+ * re-serialising the whole posting list every few seconds.
+ */
+export interface StoredRun {
+  response: SearchResponse;
+  /** The titles that produced it. */
+  whats: string[];
+  /** Epoch ms, so the restored view can say how old it is. */
+  at: number;
+  /**
+   * The masked profile text the scores were computed against (lib/profile/masked).
+   * Different text means the scores judged a different candidate — a fit of 78
+   * against a two-year profile is not a fit of 78 once you say you have five.
+   * Stored so a restored run can SAY it is stale rather than quietly showing
+   * old numbers as current ones.
+   */
+  profileFingerprint: string;
+  /**
+   * The history as it stood when this run landed. Restoring it means the list
+   * filters exactly as it did before the refresh, instead of dissolving as the
+   * postings being read get recorded as seen.
+   */
+  seen: string[];
+}
+
+export interface LastRun {
+  run: StoredRun | null;
+  scores: ScreenResult[];
+}
+
+/** Stable identity for the server render and for "nothing stored". */
+const NO_RUN: LastRun = { run: null, scores: [] };
+
+let runCache: LastRun | null = null;
+const runListeners = new Set<() => void>();
+
+function buildLastRun(): LastRun {
+  const run = read<StoredRun | null>(KEYS.lastRun, null);
+  if (run === null) return NO_RUN;
+  return { run, scores: read<ScreenResult[]>(KEYS.lastScores, []) };
+}
+
+function invalidateRun(): void {
+  runCache = null;
+  for (const listener of runListeners) listener();
+}
+
+function getRunSnapshot(): LastRun {
+  if (runCache === null) runCache = buildLastRun();
+  return runCache;
+}
+
+function subscribeRun(onChange: () => void): () => void {
+  runListeners.add(onChange);
+  window.addEventListener("storage", invalidateRun);
+  return () => {
+    runListeners.delete(onChange);
+    window.removeEventListener("storage", invalidateRun);
+  };
+}
+
+export function useLastRun(): LastRun {
+  return useSyncExternalStore(subscribeRun, getRunSnapshot, () => NO_RUN);
+}
+
+/**
+ * Whether stored scores still describe the person now using the app.
+ *
+ * Pure, and exported for its test. The comparison is on the masked profile
+ * text itself rather than a hash, because that text IS what the model was
+ * given — if it differs by a character, the model saw something else.
+ */
+export function scoresAreStale(run: StoredRun | null, currentFingerprint: string): boolean {
+  if (run === null) return false;
+  // A run scored before any profile existed has nothing to be stale against.
+  if (run.profileFingerprint === "" || currentFingerprint === "") return false;
+  return run.profileFingerprint !== currentFingerprint;
+}
+
+/** Whether saving worked. A run too big for the quota is a fact the user has
+ *  to be told, not one to swallow — see saveLastRun. */
+export type SaveOutcome = "saved" | "too_large";
+
+/**
+ * Stores a run, and reports honestly when it could not.
+ *
+ * The size is not guessed at in advance. Browsers disagree about the quota and
+ * about what counts against it, so this asks the browser by trying, and on
+ * refusal DELETES any previous run rather than leaving it behind — a stale run
+ * restored after a newer search would show yesterday's postings as if they
+ * were today's, which is the exact failure this whole feature exists to avoid.
+ */
+export function saveLastRun(run: StoredRun): SaveOutcome {
+  try {
+    window.localStorage.setItem(KEYS.lastRun, JSON.stringify(run));
+    window.localStorage.removeItem(KEYS.lastScores);
+    invalidateRun();
+    return "saved";
+  } catch {
+    try {
+      window.localStorage.removeItem(KEYS.lastRun);
+      window.localStorage.removeItem(KEYS.lastScores);
+    } catch {
+      // Storage is unavailable entirely. Nothing to clean up.
+    }
+    invalidateRun();
+    return "too_large";
+  }
+}
+
+/** Scores as they accumulate. Called repeatedly during a run, so it must stay
+ *  cheap — hence the separate key. */
+export function saveLastScores(results: ScreenResult[]): void {
+  // No run stored means nothing to attach these to, and writing them would
+  // leave scores that outlive their postings.
+  if (read<StoredRun | null>(KEYS.lastRun, null) === null) return;
+  try {
+    window.localStorage.setItem(KEYS.lastScores, JSON.stringify(results));
+  } catch {
+    // Scores are the small half; if even these will not fit, the run is
+    // already gone and the UI has said so.
+  }
+  invalidateRun();
+}
+
+export function clearLastRun(): void {
+  try {
+    window.localStorage.removeItem(KEYS.lastRun);
+    window.localStorage.removeItem(KEYS.lastScores);
+  } catch {
+    // Nothing stored, nothing to remove.
+  }
+  invalidateRun();
+}
+
+/**
+ * Forgets the history the stored run was filtered against, so clearing your
+ * search history un-hides the postings it was hiding without needing a new
+ * search. Without this, "Clear history" would empty the store and change
+ * nothing on screen.
+ */
+export function clearRunSeen(): void {
+  const run = read<StoredRun | null>(KEYS.lastRun, null);
+  if (run === null) return;
+  try {
+    window.localStorage.setItem(KEYS.lastRun, JSON.stringify({ ...run, seen: [] }));
+  } catch {
+    // The run fit a moment ago and this is strictly smaller.
+  }
+  invalidateRun();
 }

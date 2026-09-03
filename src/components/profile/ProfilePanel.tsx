@@ -168,7 +168,7 @@ export default function ProfilePanel() {
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted hover:border-accent hover:text-accent"
+            className="btn hover:border-accent hover:text-accent"
           >
             {open ? "Hide" : "Edit"}
           </button>

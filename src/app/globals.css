@@ -114,6 +114,46 @@ body {
   color: var(--muted);
   margin-bottom: 0.35rem;
 }
+
+/* Every action that is not inside a sentence.
+
+   The same seven-utility string was pasted at eight call sites, and each copy
+   drifted a little: Hide lost its border, one control ended up as an underlined
+   link, another lost `font-medium`. Shape belongs in one place; only COLOUR
+   varies by meaning, and that stays a utility at the call site — `hover:border-good`
+   on Mark applied, `border-bad bg-bad-soft` on the pressed state of Unhide.
+
+   Utilities must keep winning over this, which is why it is in the components
+   layer. `.field` learnt that the hard way. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-strong);
+  padding: 0.375rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--muted);
+  transition-property: color, border-color, background-color;
+  transition-duration: 150ms;
+}
+.btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+/* The same button at page scale — the choices in a dialog, not the actions on
+   a card. Only the padding differs. */
+.btn-lg {
+  padding: 0.5rem 1rem;
+}
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -75,7 +75,7 @@ export default function KeyPanel() {
             <button
               type="button"
               onClick={() => setOpen(true)}
-              className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted hover:border-accent hover:text-accent"
+              className="btn hover:border-accent hover:text-accent"
             >
               Replace
             </button>
