@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import Waiting from "../Waiting";
 import { testKey } from "@/lib/gemini/client";
 import { GEMINI } from "@/lib/gemini/config";
 import { clearGeminiKey, saveGeminiKey, useJobStore } from "@/lib/storage";
@@ -188,6 +189,10 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
           </button>
         )}
       </div>
+
+      {busy && (
+        <Waiting label="Making one real call to check the key —" />
+      )}
 
       {message && (
         <p

@@ -32,6 +32,34 @@ export function estimateScreening(count: number): { minutes: number; requests: n
   return { minutes: Math.max(1, Math.round((count * SPACING_MS) / 60_000)), requests: count };
 }
 
+/**
+ * How much longer a run has, using the pace it is ACTUALLY managing.
+ *
+ * Falls back to the planned pace only before the first posting finishes, when
+ * there is nothing measured to go on. A countdown built on an assumption the
+ * run is not meeting keeps promising a finish that never arrives, which is
+ * worse than admitting it does not know — measured on a real key, this model
+ * answered a one-word prompt in 66.8 seconds, five times the planned pace.
+ *
+ * Pure and exported for its test.
+ */
+export function minutesLeft(
+  left: number,
+  secondsPerJob: number | undefined,
+): number {
+  if (left <= 0) return 0;
+  const seconds = secondsPerJob && secondsPerJob > 0
+    ? left * secondsPerJob
+    : (left * SPACING_MS) / 1000;
+  return Math.max(1, Math.round(seconds / 60));
+}
+
+/**
+ * Well above the pace the app aims for. Past this the reader is told the model
+ * is slow, rather than left watching a counter that has apparently stopped.
+ */
+export const SLOW_SECONDS_PER_JOB = 15;
+
 /** Above this, ask before spending. Roughly four minutes of waiting. */
 export const ASK_BEFORE_SCREENING = 40;
 /** How long to wait when the API says we are going too fast and gives no hint. */
@@ -45,6 +73,24 @@ export interface RunProgress {
   total: number;
   /** Set while waiting out a rate limit, so the UI can say why it paused. */
   waitingSeconds?: number;
+  /**
+   * Set while a posting is being retried, with the reason in plain words.
+   *
+   * A retry used to be invisible: the counter stopped and nothing said why,
+   * which reads as a hang. Google faulting and recovering is normal and worth
+   * showing rather than hiding.
+   */
+  retrying?: string;
+  /**
+   * Seconds per posting, MEASURED rather than assumed.
+   *
+   * The estimate used to come from the pacing constant — twelve a minute — on
+   * the assumption a call takes a moment. Measured on a real key, this model
+   * answered a ONE WORD prompt in 66.8 seconds. Against that, a countdown built
+   * on the assumption is not merely wrong, it keeps promising a finish time
+   * that never arrives, which is worse than admitting the truth.
+   */
+  secondsPerJob?: number;
 }
 
 export interface RunOutcome {
@@ -88,6 +134,11 @@ export async function screenAll(options: RunOptions): Promise<RunOutcome> {
   const results = new Map<string, ScreenResult>();
   const skipped: { job: Job; reason: string }[] = [];
   let requestsSpent = 0;
+  // Measured pace, so the estimate reflects what is happening rather than what
+  // the pacing constant hoped for.
+  const runStarted = Date.now();
+  const measuredPace = (completed: number) =>
+    completed > 0 ? (Date.now() - runStarted) / 1000 / completed : undefined;
   let model = options.startingModel;
   let switchedModel: string | undefined;
 
@@ -135,7 +186,11 @@ export async function screenAll(options: RunOptions): Promise<RunOutcome> {
         }
         results.set(job.id, outcome.result);
         options.onResult?.(outcome.result);
-        options.onProgress?.({ done: index + 1, total });
+        options.onProgress?.({
+          done: index + 1,
+          total,
+          secondsPerJob: measuredPace(index + 1),
+        });
         break;
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
@@ -179,7 +234,24 @@ export async function screenAll(options: RunOptions): Promise<RunOutcome> {
           continue;
         }
 
-        if (error.kind === "server" && attempt < MAX_RETRIES_PER_JOB) {
+        /**
+         * A timeout is retried like a server fault, not treated as fatal.
+         *
+         * The model's speed varies enormously — a one-word prompt was measured
+         * at 66.8 seconds on a real key — so one slow answer says nothing about
+         * the next. Dropping the posting on the first timeout would silently
+         * lose jobs from a run for a reason that often clears by itself.
+         */
+        if ((error.kind === "server" || error.kind === "timeout") && attempt < MAX_RETRIES_PER_JOB) {
+          options.onProgress?.({
+            done: index,
+            total,
+            secondsPerJob: measuredPace(index),
+            retrying:
+              error.kind === "timeout"
+                ? "Google did not answer that one in time. Trying it again."
+                : "Google faulted on that one. Trying it again.",
+          });
           attempt += 1;
           try {
             await sleep(DEFAULT_BACKOFF_MS, options.signal);
@@ -191,7 +263,11 @@ export async function screenAll(options: RunOptions): Promise<RunOutcome> {
 
         // One posting failing is one posting's problem.
         skipped.push({ job, reason: error.message });
-        options.onProgress?.({ done: index + 1, total });
+        options.onProgress?.({
+          done: index + 1,
+          total,
+          secondsPerJob: measuredPace(index + 1),
+        });
         break;
       }
     }

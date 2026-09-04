@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import ListField from "./ListField";
+import Waiting from "../Waiting";
 import { stripContact } from "@/lib/profile/contact";
 import { extractProfile } from "@/lib/profile/extract";
 import { buildMaskedProfile, isUsable } from "@/lib/profile/masked";
@@ -136,13 +137,7 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
             {busy ? "Reading your resume..." : "Upload a resume"}
           </button>
           <span className="text-xs text-faint">PDF or .docx, up to 10 MB</span>
-          {busy && (
-            <span className="text-xs leading-relaxed text-muted">
-              Reading the file here, then one AI request to propose your job titles. That request
-              can take up to a minute &mdash; your whole resume is a far larger question than a
-              job advert, so it is slower than the per-job scoring you have seen.
-            </span>
-          )}
+
           <button
             type="button"
             onClick={startManually}
@@ -151,6 +146,13 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
             Or type it in yourself
           </button>
         </div>
+
+        {busy && (
+          <Waiting
+            label="Read the file here, now waiting on one AI request to propose your job titles —"
+            notYourFault="your resume or your key"
+          />
+        )}
 
         {error && <p className="mt-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{error}</p>}
       </section>

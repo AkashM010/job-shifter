@@ -81,10 +81,14 @@ function readRetryAfter(response: Response, body: GeminiApiError): number | unde
 
 /**
  * Long enough that a slow but real answer still lands, short enough that a
- * hung request does not look like work. Scoring passes something shorter,
- * because a job snippet is a fraction of the size of a resume.
+ * hung request does not look like work.
+ *
+ * Set high deliberately. Measured on a real key, this model took 66.8 seconds
+ * to answer a ONE WORD prompt and returned 200 — so a cap tuned to how long the
+ * work "should" take would reject perfectly good answers and manufacture an
+ * outage. This is a limit on requests that will never return, nothing more.
  */
-const DEFAULT_TIMEOUT_MS = 90_000;
+const DEFAULT_TIMEOUT_MS = 150_000;
 
 export interface GenerateOptions {
   apiKey: string;

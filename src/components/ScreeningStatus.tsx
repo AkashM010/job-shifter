@@ -2,7 +2,7 @@
 
 import type { ScreeningState } from "./JobSifter";
 import { GEMINI } from "@/lib/gemini/config";
-import { estimateScreening } from "@/lib/gemini/run";
+import { minutesLeft, SLOW_SECONDS_PER_JOB, type RunProgress } from "@/lib/gemini/run";
 import { plural } from "@/lib/format";
 
 /**
@@ -16,6 +16,20 @@ import { plural } from "@/lib/format";
  * limit, because Google no longer publishes one; the only source of truth is
  * the live quota in AI Studio, which is linked rather than guessed at.
  */
+/**
+ * How long is left, from the pace this run is actually managing.
+ *
+ * Falls back to the planned pace only before the first posting finishes, when
+ * there is nothing measured to go on. A countdown built on an assumption that
+ * the run is not meeting keeps promising a finish that never arrives — worse
+ * than saying nothing.
+ */
+function remaining(progress: RunProgress | null): string {
+  const left = (progress?.total ?? 0) - (progress?.done ?? 0);
+  if (left <= 0) return "";
+  return ` — about ${minutesLeft(left, progress?.secondsPerJob)} min left`;
+}
+
 export default function ScreeningStatus({
   state,
   onCancel,
@@ -29,15 +43,33 @@ export default function ScreeningStatus({
     const done = progress?.done ?? 0;
     const total = progress?.total ?? 0;
     const percent = total > 0 ? Math.round((done / total) * 100) : 0;
+    /**
+     * Well above the pace the app aims for, so the reader is told rather than
+     * left watching a counter that has apparently stopped. The number comes
+     * from what actually happened in this run, not from an assumption.
+     */
+    const slow = (progress?.secondsPerJob ?? 0) > SLOW_SECONDS_PER_JOB;
 
     return (
       <div className="rounded-xl border border-border bg-surface px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted">
-            {progress?.waitingSeconds
-              ? `Going a bit quick for the free tier. Pausing ${progress.waitingSeconds}s, then continuing.`
-              : `Scoring ${done} of ${total} against your resume — about ${estimateScreening(total - done).minutes} min left.`}
-          </p>
+          <div className="min-w-0">
+            <p className="text-sm leading-relaxed text-muted">
+              {progress?.waitingSeconds
+                ? `Going a bit quick for the free tier. Pausing ${progress.waitingSeconds}s, then continuing.`
+                : progress?.retrying
+                  ? progress.retrying
+                  : `Scoring ${done} of ${total} against your resume${remaining(progress)}.`}
+            </p>
+            {slow && !progress?.waitingSeconds && (
+              <p className="mt-1 text-sm leading-relaxed text-warn">
+                Google is answering slowly right now &mdash; about{" "}
+                {Math.round(progress?.secondsPerJob ?? 0)}s per job instead of the usual few.
+                Nothing is wrong and nothing is lost; it is their end, not yours. Stopping keeps
+                everything scored so far.
+              </p>
+            )}
+          </div>
           <button
             type="button"
             onClick={onCancel}

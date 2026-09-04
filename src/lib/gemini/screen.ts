@@ -303,10 +303,20 @@ export async function screenJob(options: ScreenOptions): Promise<ScreenOutcome> 
       prompt,
       responseSchema: SCREEN_SCHEMA as unknown as Record<string, unknown>,
       signal: options.signal,
-      // A job snippet is 500 characters, so a slow answer here is a stuck one.
-      // Failing fast matters: two hundred postings at ninety seconds each would
-      // be five hours of waiting for a run that is going nowhere.
-      timeoutMs: 45_000,
+      /**
+       * Generous, because "slow" and "stuck" are not the same thing.
+       *
+       * This was 45 seconds, chosen on the assumption that a 500-character job
+       * snippet answers in seconds. Measured on a real key: a ONE WORD prompt to
+       * this model took 66.8 seconds and returned 200. At that speed a 45 second
+       * cap would have failed every call in a run and turned a slow afternoon
+       * into a broken feature — the timeout causing the outage it exists to
+       * report.
+       *
+       * So the cap is only for a request that is never coming back, and the
+       * pacing between calls is what keeps the run polite.
+       */
+      timeoutMs: 120_000,
     });
 
   try {
