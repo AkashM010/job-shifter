@@ -32,7 +32,7 @@ import { clearProfile, recordGeminiRequests, saveProfile, useJobStore } from "@/
 const EMPTY_CONTACT: Contact = { name: "", email: "", phone: "", location: "", links: [] };
 const REMOTE_OPTIONS: RemotePreference[] = ["unstated", "remote", "hybrid", "onsite"];
 
-export default function ProfilePanel() {
+export default function ProfilePanel({ accountsOn = false }: { accountsOn?: boolean }) {
   const { profile, geminiKey, geminiModel } = useJobStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,9 +102,18 @@ export default function ProfilePanel() {
         <h2 className="text-base font-semibold">Your profile</h2>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
           Drop in your resume and we&rsquo;ll work out which job titles suit you, then search for
-          them. It is read here in your browser and never uploaded &mdash; your name, email and
-          phone number are removed before anything is sent.
+          them. The file is read here on your device and never uploaded &mdash; your name, email
+          and phone number are removed before anything is sent.
         </p>
+        {accountsOn && (
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            <strong className="text-text">What is saved to your account:</strong> the resume text
+            with your contact block already removed, so a second device does not need the file
+            again and per-job tailoring has something to work from later.{" "}
+            <strong className="text-text">What is not:</strong> your name, email, phone and
+            address, which stay on this device and are never sent to our server.
+          </p>
+        )}
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <input
@@ -130,7 +139,7 @@ export default function ProfilePanel() {
           <button
             type="button"
             onClick={startManually}
-            className="text-sm text-muted underline underline-offset-2 hover:text-text"
+            className="btn btn-lg hover:border-accent hover:text-accent"
           >
             Or type it in yourself
           </button>
@@ -296,8 +305,9 @@ export default function ProfilePanel() {
                   .join(" · ")}
               </p>
               <p className="mt-1 text-xs text-faint">
-                Read from your resume and removed before anything was sent to the AI. It stays here
-                so you have it to hand; nothing uses it.
+                Read from your resume and removed before anything was sent to the AI. It stays on
+                this device so you have it to hand; nothing uses it, and it does not follow your
+                account to another device.
               </p>
             </div>
           ) : null}
@@ -310,6 +320,12 @@ export default function ProfilePanel() {
               Two requests, and only two. Both are shown in full below &mdash; not described,
               shown.
             </p>
+            {accountsOn && (
+              <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                The first of them is also what is stored on your account, so your profile works on
+                a second device. Your contact block is not part of it and never leaves this one.
+              </p>
+            )}
 
             <h5 className="mt-3 text-xs font-semibold uppercase tracking-wide text-faint">
               1 &middot; Once, when you uploaded

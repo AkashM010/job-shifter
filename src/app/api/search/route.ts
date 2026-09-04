@@ -1,15 +1,23 @@
 import { NextResponse } from "next/server";
-import { AdzunaError, fetchPage, hasCredentials, SHARED_ALLOWANCE_MESSAGE } from "@/lib/adzuna";
+import {
+  AdzunaError,
+  allowanceMessage,
+  fetchPage,
+  sharedCredentials,
+  type AdzunaCredentials,
+} from "@/lib/adzuna";
 import { applyCheapFilters, sortByDate } from "@/lib/filters";
 import { country, isCountryCode, type CountryCode } from "@/lib/countries";
 import { plural } from "@/lib/format";
-import { isUnlocked, LOCKED_MESSAGE } from "@/lib/server/gate";
+import { supabaseConfigured } from "@/lib/supabase/config";
+import { currentUser, serverSupabase, SIGNED_OUT_MESSAGE } from "@/lib/supabase/server";
 import type { Job, SearchRequest, SearchResponse, TitleOutcome } from "@/lib/types";
 
 /**
- * The only server-side piece. It exists because the Adzuna keys are ours and
- * shared by everyone (PRD §08), so they must never reach a browser. Nothing
- * personal passes through here — job titles, a place, and a number.
+ * The only server-side piece. It exists because Adzuna credentials must never
+ * reach a browser — the shared ones because they are ours, a user's own because
+ * they are a credential like any other. Nothing personal passes through here:
+ * job titles, a place, and a number.
  */
 
 export const runtime = "nodejs";
@@ -117,6 +125,29 @@ interface Harvest {
 }
 
 /**
+ * Which Adzuna account this user's searches spend.
+ *
+ * Their own if they added one under Advanced, otherwise the shared pool. The
+ * values are read here, on the server, and never sent to the browser — the
+ * account route reports only whether one exists.
+ */
+async function credentialsFor(userId: string | null): Promise<AdzunaCredentials | null> {
+  if (userId) {
+    const supabase = await serverSupabase();
+    const { data } = (await supabase
+      ?.from("settings")
+      .select("adzuna_app_id, adzuna_app_key")
+      .eq("user_id", userId)
+      .maybeSingle()) ?? { data: null };
+    const row = data as { adzuna_app_id: string | null; adzuna_app_key: string | null } | null;
+    if (row?.adzuna_app_id && row.adzuna_app_key) {
+      return { appId: row.adzuna_app_id, appKey: row.adzuna_app_key, owner: "own" };
+    }
+  }
+  return sharedCredentials();
+}
+
+/**
  * All requested pages for one title in one country, in sequence so we can stop
  * early. A short page means the feed is exhausted, and spending another call to
  * confirm that would waste part of a ~33-a-day budget.
@@ -125,6 +156,7 @@ async function harvest(
   what: string,
   code: CountryCode,
   req: SearchRequest,
+  credentials: AdzunaCredentials,
 ): Promise<Harvest> {
   const jobs: Job[] = [];
   let calls = 0;
@@ -138,6 +170,7 @@ async function harvest(
         maxDaysOld: req.maxDaysOld,
         page,
         perPage: req.perPage,
+        credentials,
       });
       calls++;
       // Remember which title surfaced this, before any merging.
@@ -208,12 +241,16 @@ function mergeById(jobs: Job[]): { merged: Job[]; mergedExact: number } {
 
 export async function POST(request: Request) {
   // Guarding the UI alone would leave this route open, and a stranger who found
-  // the URL could burn the ~33-a-day Adzuna allowance everyone shares.
-  if (!isUnlocked(request)) {
-    return NextResponse.json({ error: LOCKED_MESSAGE, locked: true }, { status: 401 });
+  // the URL could burn the ~33-a-day Adzuna allowance everyone shares. The
+  // session is re-validated with Supabase here, not merely decoded from a
+  // cookie the client could have written.
+  const user = supabaseConfigured() ? await currentUser() : null;
+  if (supabaseConfigured() && !user) {
+    return NextResponse.json({ error: SIGNED_OUT_MESSAGE, signedOut: true }, { status: 401 });
   }
 
-  if (!hasCredentials()) {
+  const credentials = await credentialsFor(user?.id ?? null);
+  if (!credentials) {
     return NextResponse.json(
       {
         error: "Job Sifter has no Adzuna credentials yet, so it cannot fetch any listings.",
@@ -237,7 +274,9 @@ export async function POST(request: Request) {
   // One task per title per country. Titles must be separate requests: Adzuna
   // ANDs the words inside a single `what`.
   const tasks = req.whats.flatMap((what) =>
-    req.countries.map((code) => async () => ({ what, ...(await harvest(what, code, req)) })),
+    req.countries.map(
+      (code) => async () => ({ what, ...(await harvest(what, code, req, credentials)) }),
+    ),
   );
   const harvests = await inBatches(tasks, CONCURRENCY);
 
@@ -262,7 +301,7 @@ export async function POST(request: Request) {
   const exhausted = harvests.some((h) => h.exhausted);
   if (exhausted && fetchedJobs.length === 0) {
     return NextResponse.json(
-      { error: SHARED_ALLOWANCE_MESSAGE, allowanceExhausted: true },
+      { error: allowanceMessage(credentials.owner), allowanceExhausted: true },
       { status: 429 },
     );
   }
@@ -283,6 +322,9 @@ export async function POST(request: Request) {
     perTitle,
     mergedExact,
     callsUsed,
+    // Whose allowance this search spent. Shown, because a number that only
+    // moves for some people is a number nobody trusts.
+    allowance: credentials.owner,
     notes:
       failedTitles > 0
         ? [`${plural(failedTitles, "search")} failed, so these results are incomplete.`]

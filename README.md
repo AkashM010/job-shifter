@@ -1,4 +1,4 @@
-# Job Sifter — Phases 1 and 2
+# Job Sifter — Phases 1, 2 and 3
 
 Upload your resume, the app works out which job titles suit you, then it searches
 and ranks jobs by how well each one fits — with a full account of what was filtered out
@@ -6,9 +6,18 @@ and why.
 
 Your name, email and phone number never leave your browser.
 
-Runs on your own machine, or on Vercel behind a single shared passphrase — see
-[DEPLOY.md](DEPLOY.md). No accounts and no database either way: everything each person
-accumulates lives in their own browser.
+Runs on your own machine, or on Vercel with accounts — see [DEPLOY.md](DEPLOY.md) and
+[SUPABASE.md](SUPABASE.md). Sign-in is a magic link with public signup switched off, which is
+the whole of the access control: a stranger who finds the URL types an email and gets nothing,
+because no account exists for it.
+
+**With no Supabase project configured the app runs exactly as it did in phase 2** — no sign-in,
+everything in the browser. That is deliberate, so a checkout still starts and still explains
+itself.
+
+Your profile, saved jobs and history follow your account. **Your name, phone number and Google
+AI key never do** — those stay on the device you are using, and there is no column for them in
+the database.
 
 ## Run it
 
@@ -358,17 +367,62 @@ the app paces itself below ~15 requests/minute, handles running out when the API
 *"Checked 60 of 140 postings before your free allowance ran out"* — and links to AI Studio,
 which is the only accurate figure.
 
+## Accounts, and what the database holds
+
+| On the server | Never leaves your device |
+|---|---|
+| Job titles, skills, summary, years, seniority | Name, email, phone, address, links |
+| Your resume text, contact block already stripped | Your Google AI (Gemini) key |
+| Saved, applied and hidden jobs | |
+| Search history — job ids only | |
+| Search settings and dealbreakers | |
+
+The contact block is absent because **nothing in the app reads it** — it is pulled out of the
+resume only so it can be removed — so a column for it would add the only genuinely sensitive
+rows in the database and buy nothing. That split is enforced by `toAccountProfile`, which names
+every field that travels rather than spreading an object, and by a test asserting no contact
+*value* survives it, not merely no field called `phone`.
+
+**The resume text is stored, and the upload screen says so before you upload.** Phase 4
+tailoring needs it, and without it a second device can do nothing until you find the file again.
+
+**Two things are per device, by design, and the app says so rather than letting you find out.**
+Sign in on your phone and your profile is there but your Gemini key is not — so the key screen
+reads *"Welcome back. Your profile is here — paste your Google AI key to start searching"* with
+the box right there, not the setup walkthrough of a tool you have already set up. Your contact
+details are per device too; nothing uses them, so their absence needs no interface, only to not
+look like a fault.
+
+**Signing in for the first time with phase 2 data in your browser asks before doing anything.**
+An empty account and a full browser is the one case where either side could silently destroy
+the other, so it offers to carry it over and says what each button does. *Start fresh* copies
+nothing and deletes nothing.
+
+### Your own Adzuna key — optional, behind Advanced
+
+Everyone shares one Adzuna allowance of about 33 searches a day. You can register your own and
+use it instead, and the results line says which allowance each search spent.
+
+It sits behind a collapsed **Advanced** section whose first sentence says you do not need it.
+That placement is the point: Adzuna's signup runs an invisible robot check that fails without
+saying so and asks for an "organisation website" a job-seeker does not have, so a friend who
+thinks it is a required step gets stuck on somebody else's form and stops. Unlike the Gemini
+key this one is stored on your account, because Adzuna is called from our server — and the app
+never sends the value back to a page, only whether one exists.
+
 ## Tests
 
 ```bash
 npm test --prefix job-sifter
 ```
 
-114 tests over the parts that decide whether this works and whether it is honest: the cheap
+122 tests over the parts that decide whether this works and whether it is honest: the cheap
 filters, the Adzuna field mapping, merging the same posting found under several titles, the
 degree read, PDF column detection, contact stripping and the leak guard, profile extraction,
 the Gemini failure handling, whether stored fit scores still match your profile, and how a
-restored search is dated. All run against stubs — no credentials, no API calls.
+restored search is dated, and — the phase 3 one that matters — that no contact detail survives
+the boundary between this browser and your account. All run against stubs: no credentials, no
+API calls, no database.
 
 ## Not in this build
 

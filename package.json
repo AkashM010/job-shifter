@@ -10,6 +10,8 @@
     "test": "tsx --test src/lib/*.test.ts src/lib/**/*.test.ts"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.5",
+    "@supabase/supabase-js": "^2.114.0",
     "docx": "^9.7.1",
     "mammoth": "^1.12.2",
     "next": "16.3.4",

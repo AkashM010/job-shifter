@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
-import { AdzunaError, fetchPage } from "./adzuna";
+import { AdzunaError, allowanceMessage, fetchPage, sharedCredentials } from "./adzuna";
 
 /**
  * The Adzuna call is the one piece that cannot be exercised without live
@@ -69,6 +69,9 @@ const options = {
   maxDaysOld: 30,
   page: 1,
   perPage: 50,
+  // Credentials are passed in per call from phase 3, so a user's own Adzuna
+  // account can be spent instead of the shared one.
+  credentials: { appId: "test-id", appKey: "test-key", owner: "shared" as const },
 };
 
 beforeEach(() => {
@@ -202,11 +205,36 @@ test("a 429 is read as the shared allowance running out", async () => {
 });
 
 test("missing credentials fail before any request is made", async () => {
+  stubFetch(200, SAMPLE);
+  await assert.rejects(
+    fetchPage({ ...options, credentials: { appId: "", appKey: "", owner: "shared" } }),
+    AdzunaError,
+  );
+  assert.equal(lastUrl, null, "no call should be spent against the allowance");
+});
+
+test("no shared credentials configured is null, not empty strings", () => {
+  // The search route decides whether to answer at all on this, so it has to be
+  // a clear absence rather than a pair of blanks that would reach Adzuna and
+  // come back as a rejected key.
   delete process.env.ADZUNA_APP_ID;
   delete process.env.ADZUNA_APP_KEY;
-  stubFetch(200, SAMPLE);
-  await assert.rejects(fetchPage(options), AdzunaError);
-  assert.equal(lastUrl, null, "no call should be spent against the allowance");
+  assert.equal(sharedCredentials(), null);
+
+  process.env.ADZUNA_APP_ID = "shared-id";
+  process.env.ADZUNA_APP_KEY = "shared-key";
+  assert.deepEqual(sharedCredentials(), {
+    appId: "shared-id",
+    appKey: "shared-key",
+    owner: "shared",
+  });
+});
+
+test("running out says whose allowance it was", () => {
+  // "The shared daily allowance is used up" is wrong and confusing when the
+  // person is spending their own key, and it points them at the wrong fix.
+  assert.match(allowanceMessage("shared"), /shared/i);
+  assert.match(allowanceMessage("own"), /your own Adzuna allowance/i);
 });
 
 test("an empty results array is an empty list, not a crash", async () => {

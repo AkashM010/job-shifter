@@ -128,6 +128,29 @@ function normalise(r: AdzunaResult, code: CountryCode): Job | null {
   };
 }
 
+/**
+ * Which Adzuna account a search spends.
+ *
+ * Everyone shares one pool by default (PRD §08), which is ~33 searches a day
+ * between all of us. A user who has added their own credentials spends their
+ * own instead, and the result says which happened — an allowance nobody can
+ * see is an allowance people are surprised by.
+ */
+export interface AdzunaCredentials {
+  appId: string;
+  appKey: string;
+  /** Whose allowance this is, for the line shown under a search. */
+  owner: "shared" | "own";
+}
+
+/** The shared credentials, or null when none are configured. */
+export function sharedCredentials(): AdzunaCredentials | null {
+  const appId = process.env.ADZUNA_APP_ID?.trim();
+  const appKey = process.env.ADZUNA_APP_KEY?.trim();
+  if (!appId || !appKey) return null;
+  return { appId, appKey, owner: "shared" };
+}
+
 export interface FetchOptions {
   code: CountryCode;
   what: string;
@@ -136,6 +159,7 @@ export interface FetchOptions {
   page: number;
   /** 1-50. Anything higher is silently served as 50. */
   perPage: number;
+  credentials: AdzunaCredentials;
 }
 
 /**
@@ -147,8 +171,7 @@ export interface FetchOptions {
  * salary floor is applied locally instead, where the rules are ours.
  */
 export async function fetchPage(opts: FetchOptions): Promise<Job[]> {
-  const appId = process.env.ADZUNA_APP_ID;
-  const appKey = process.env.ADZUNA_APP_KEY;
+  const { appId, appKey } = opts.credentials;
   if (!appId || !appKey) throw new AdzunaError("Adzuna credentials are not configured.");
 
   const url = new URL(`${BASE}/${opts.code}/search/${opts.page}`);
@@ -182,7 +205,12 @@ export async function fetchPage(opts: FetchOptions): Promise<Job[]> {
       if (/quota|limit|exceed/i.test(body)) {
         throw new AdzunaError(SHARED_ALLOWANCE_MESSAGE, res.status, true);
       }
-      throw new AdzunaError("Adzuna rejected the app id or key.", res.status);
+      throw new AdzunaError(
+        opts.credentials.owner === "own"
+          ? "Adzuna rejected the application id and key you added under Advanced. Check them, or clear them to go back to the shared allowance."
+          : "Adzuna rejected the app id or key.",
+        res.status,
+      );
     }
     if (res.status === 429) {
       // Adzuna returns 429 both for going too fast and for the allowance being
@@ -202,5 +230,12 @@ export async function fetchPage(opts: FetchOptions): Promise<Job[]> {
 }
 
 export function hasCredentials(): boolean {
-  return Boolean(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY);
+  return sharedCredentials() !== null;
+}
+
+/** The allowance message, worded for whoever's pool actually ran out. */
+export function allowanceMessage(owner: AdzunaCredentials["owner"]): string {
+  return owner === "own"
+    ? "Your own Adzuna allowance is used up for today. It resets tomorrow. Clearing your key under Advanced puts you back on the shared allowance in the meantime."
+    : SHARED_ALLOWANCE_MESSAGE;
 }

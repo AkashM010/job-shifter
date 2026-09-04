@@ -111,6 +111,12 @@ export interface SearchResponse {
   mergedExact: number;
   /** API calls actually spent on this search. */
   callsUsed: number;
+  /**
+   * Whose Adzuna allowance paid for it — the pool everyone shares, or this
+   * user's own credentials from the Advanced section. Shown on screen: an
+   * allowance you cannot see is one you get surprised by.
+   */
+  allowance: "shared" | "own";
   /** Per-country notes — a country that errored shouldn't fail the whole search. */
   notes: string[];
 }
@@ -119,8 +125,8 @@ export interface ApiError {
   error: string;
   /** Set when the server has no Adzuna credentials, so the UI can show setup help. */
   needsSetup?: boolean;
-  /** Set when the shared passphrase cookie is missing or stale. */
-  locked?: boolean;
+  /** Set when there is no valid session — the UI shows the sign-in screen. */
+  signedOut?: boolean;
   /** Set when the shared daily job-board allowance is spent. */
   allowanceExhausted?: boolean;
 }

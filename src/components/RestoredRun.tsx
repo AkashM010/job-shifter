@@ -19,14 +19,15 @@ export default function RestoredRun({
   at,
   whats,
   restored,
-  scoresStale,
+  staleCount,
   scoredCount,
   onDiscard,
 }: {
   at: number;
   whats: string[];
   restored: boolean;
-  scoresStale: boolean;
+  /** How many stored scores were judged against an earlier profile. */
+  staleCount: number;
   scoredCount: number;
   onDiscard: () => void;
 }) {
@@ -51,15 +52,18 @@ export default function RestoredRun({
         </div>
       )}
 
-      {scoresStale && (
+      {staleCount > 0 && (
         <div className="rounded-xl border border-warn bg-warn-soft px-4 py-3">
           <p className="text-sm font-medium text-text">
-            Your profile has changed since these were scored.
+            Your profile has changed since {staleCount === 1 ? "one of these was" : "some of these were"} scored.
           </p>
           <p className="mt-1 text-sm leading-relaxed text-muted">
-            {scoredCount > 0
-              ? `The ${plural(scoredCount, "fit score")} below ${scoredCount === 1 ? "was" : "were"} judged against the earlier version of your profile, so ${scoredCount === 1 ? "it is" : "they are"} out of date. Score again to refresh.`
-              : "Anything scored earlier was judged against the earlier version of your profile."}
+            {plural(staleCount, "fit score")} {staleCount === 1 ? "was" : "were"} judged against an
+            earlier version of your profile, so {staleCount === 1 ? "it is" : "they are"} out of
+            date. Score again to refresh {staleCount === 1 ? "it" : "them"}
+            {scoredCount > staleCount
+              ? ` — the other ${plural(scoredCount - staleCount, "score")} still match.`
+              : "."}
           </p>
         </div>
       )}

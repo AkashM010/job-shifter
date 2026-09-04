@@ -35,10 +35,6 @@ const KEYS = {
   geminiModel: "jobsifter.gemini.model.v1",
   profile: "jobsifter.profile.v2",
   geminiRequests: "jobsifter.gemini.requests.v1",
-  // Remembers that this device has entered the shared passphrase, so a friend
-  // is asked once rather than on every visit. The real check is a httpOnly
-  // cookie the server sets; this only stops the gate re-rendering.
-  unlocked: "jobsifter.unlocked.v1",
   // Which jobs you actually applied to, and WHEN. The timestamp is the point:
   // "did I apply to this" is answered by a flag, but "where did I stop last
   // night" is only answered by an order.
@@ -75,8 +71,6 @@ export interface StoreSnapshot {
   geminiRequestsToday: number;
   /** The editable profile, with the contact block that never leaves here. */
   profile: StoredProfile | null;
-  /** This device has passed the shared passphrase gate before. */
-  unlocked: boolean;
   /** Applied jobs, keyed by id. Stores the whole posting so the Applied list
    *  works without re-running the search that found it. */
   applied: Record<string, AppliedJob>;
@@ -137,7 +131,6 @@ const SERVER_SNAPSHOT: StoreSnapshot = {
   geminiModel: "",
   geminiRequestsToday: 0,
   profile: null,
-  unlocked: false,
   applied: {},
 };
 
@@ -162,7 +155,6 @@ function build(): StoreSnapshot {
     geminiModel: read<string>(KEYS.geminiModel, ""),
     geminiRequestsToday: gemini.day === today() ? gemini.count : 0,
     profile: read<StoredProfile | null>(KEYS.profile, null),
-    unlocked: read<boolean>(KEYS.unlocked, false),
     applied: read<Record<string, AppliedJob>>(KEYS.applied, {}),
   };
 }
@@ -306,12 +298,6 @@ export function clearProfile(): void {
   write(KEYS.profile, null);
 }
 
-/* ---------- the shared passphrase gate ---------- */
-
-export function setUnlocked(value: boolean): void {
-  write(KEYS.unlocked, value);
-}
-
 /* ---------- applied ---------- */
 
 /**
@@ -373,21 +359,54 @@ export interface StoredRun {
   seen: string[];
 }
 
+/**
+ * One fit score, and what it was judged against.
+ *
+ * Kept per POSTING rather than per search: the answer to "how well does this
+ * job fit you" does not depend on which search surfaced it, so a later search
+ * for a different title still shows a score already paid for, and the model is
+ * never asked the same question twice.
+ *
+ * The fingerprint is per score for the same reason it is per row in the
+ * database: after editing a profile you re-score some postings and not others,
+ * and one shared fingerprint would have to call the new ones stale or the old
+ * ones current. Each score answers for itself.
+ */
+export interface StoredScore {
+  jobId: string;
+  result: ScreenResult;
+  /** The masked profile text the model was given. */
+  fingerprint: string;
+  /** Epoch ms. Used to decide what to drop when the cap is reached. */
+  at: number;
+}
+
 export interface LastRun {
   run: StoredRun | null;
-  scores: ScreenResult[];
+  /** Every score this browser knows, not only the current search's. */
+  scores: StoredScore[];
 }
 
 /** Stable identity for the server render and for "nothing stored". */
 const NO_RUN: LastRun = { run: null, scores: [] };
+
+/**
+ * How many scores to keep. Roughly a fortnight of heavy use at a few hundred
+ * postings a day, and about a megabyte — comfortably inside a storage quota
+ * while still meaning you almost never pay for the same posting twice.
+ */
+const MAX_SCORES = 3_000;
 
 let runCache: LastRun | null = null;
 const runListeners = new Set<() => void>();
 
 function buildLastRun(): LastRun {
   const run = read<StoredRun | null>(KEYS.lastRun, null);
-  if (run === null) return NO_RUN;
-  return { run, scores: read<ScreenResult[]>(KEYS.lastScores, []) };
+  const scores = read<StoredScore[]>(KEYS.lastScores, []);
+  // Scores outlive the run that produced them, so they are read even when
+  // there is no run to show — a fresh search should find them waiting.
+  if (run === null && scores.length === 0) return NO_RUN;
+  return { run, scores };
 }
 
 function invalidateRun(): void {
@@ -414,17 +433,23 @@ export function useLastRun(): LastRun {
 }
 
 /**
- * Whether stored scores still describe the person now using the app.
+ * Whether one stored score still describes the person now using the app.
  *
  * Pure, and exported for its test. The comparison is on the masked profile
  * text itself rather than a hash, because that text IS what the model was
  * given — if it differs by a character, the model saw something else.
  */
-export function scoresAreStale(run: StoredRun | null, currentFingerprint: string): boolean {
-  if (run === null) return false;
-  // A run scored before any profile existed has nothing to be stale against.
-  if (run.profileFingerprint === "" || currentFingerprint === "") return false;
-  return run.profileFingerprint !== currentFingerprint;
+export function isScoreStale(score: StoredScore, currentFingerprint: string): boolean {
+  // A score made before any profile existed, or judged against a profile that
+  // has since been deleted, has nothing to be stale against. Warning there
+  // would be a false alarm the reader cannot act on.
+  if (score.fingerprint === "" || currentFingerprint === "") return false;
+  return score.fingerprint !== currentFingerprint;
+}
+
+/** How many of these were judged against a different profile. */
+export function staleScoreCount(scores: StoredScore[], currentFingerprint: string): number {
+  return scores.filter((score) => isScoreStale(score, currentFingerprint)).length;
 }
 
 /** Whether saving worked. A run too big for the quota is a fact the user has
@@ -443,13 +468,14 @@ export type SaveOutcome = "saved" | "too_large";
 export function saveLastRun(run: StoredRun): SaveOutcome {
   try {
     window.localStorage.setItem(KEYS.lastRun, JSON.stringify(run));
-    window.localStorage.removeItem(KEYS.lastScores);
+    // Scores are NOT cleared here. They are keyed by posting, not by search, so
+    // a new search that turns up a job you already paid to have judged should
+    // show that judgement rather than buying it again.
     invalidateRun();
     return "saved";
   } catch {
     try {
       window.localStorage.removeItem(KEYS.lastRun);
-      window.localStorage.removeItem(KEYS.lastScores);
     } catch {
       // Storage is unavailable entirely. Nothing to clean up.
     }
@@ -458,17 +484,29 @@ export function saveLastRun(run: StoredRun): SaveOutcome {
   }
 }
 
-/** Scores as they accumulate. Called repeatedly during a run, so it must stay
- *  cheap — hence the separate key. */
-export function saveLastScores(results: ScreenResult[]): void {
-  // No run stored means nothing to attach these to, and writing them would
-  // leave scores that outlive their postings.
-  if (read<StoredRun | null>(KEYS.lastRun, null) === null) return;
+/**
+ * Merges scores in. Called repeatedly during a run, so it stays cheap — which
+ * is why scores live under their own key rather than inside the run.
+ *
+ * A merge rather than a replace: these accumulate across searches, and the
+ * newest answer for a posting wins because a re-score is the user deciding the
+ * old one no longer applies.
+ */
+export function saveLastScores(incoming: StoredScore[]): void {
+  const merged = new Map<string, StoredScore>();
+  for (const score of read<StoredScore[]>(KEYS.lastScores, [])) merged.set(score.jobId, score);
+  for (const score of incoming) merged.set(score.jobId, score);
+
+  const kept = [...merged.values()]
+    .sort((a, b) => b.at - a.at)
+    .slice(0, MAX_SCORES);
+
   try {
-    window.localStorage.setItem(KEYS.lastScores, JSON.stringify(results));
+    window.localStorage.setItem(KEYS.lastScores, JSON.stringify(kept));
   } catch {
-    // Scores are the small half; if even these will not fit, the run is
-    // already gone and the UI has said so.
+    // The cap should prevent this, but a browser with almost no quota left can
+    // still refuse. The scores are then lost on reload, which is a smaller
+    // failure than losing the run, and the run's own message already covers it.
   }
   invalidateRun();
 }
@@ -498,4 +536,176 @@ export function clearRunSeen(): void {
     // The run fit a moment ago and this is strictly smaller.
   }
   invalidateRun();
+}
+
+/* ---------- the account, from phase 3 on ---------- */
+
+/**
+ * Writes an account fetched from the server into this browser.
+ *
+ * The contact block is NOT part of an account and is never touched here: it
+ * lives in this browser and nowhere else (PRD §07), so on a second device it is
+ * simply empty. That is a device fact, not an incomplete profile — the profile
+ * panel says as much rather than showing a gap.
+ *
+ * The Gemini key is likewise untouched, for the same reason and by the same
+ * rule. Signing in on a new phone means pasting it once.
+ */
+export function hydrateFromAccount(account: {
+  profile: Omit<StoredProfile, "contact"> | null;
+  form: Partial<FormState>;
+  saved: Record<string, Job>;
+  applied: Record<string, AppliedJob>;
+  hidden: Record<string, HiddenJob>;
+  seen: string[];
+  scores: StoredScore[];
+  /** The account's last search, or null when it has none. */
+  lastRun: StoredRun | null;
+}): void {
+  if (account.profile) {
+    const contact = read<StoredProfile | null>(KEYS.profile, null)?.contact ?? {
+      name: "",
+      email: "",
+      phone: "",
+      location: "",
+      links: [],
+    };
+    writeQuiet(KEYS.profile, { ...account.profile, contact });
+  }
+  writeQuiet(KEYS.prefs, { ...DEFAULT_FORM, ...account.form });
+  writeQuiet(KEYS.saved, account.saved);
+  writeQuiet(KEYS.applied, account.applied);
+  writeQuiet(KEYS.hidden, account.hidden);
+  writeQuiet(KEYS.hiddenLegacy, []);
+  writeQuiet(
+    KEYS.seen,
+    Object.fromEntries(account.seen.map((id) => [id, Date.now()])),
+  );
+  // Scores MERGE rather than replace. A device may have scored postings the
+  // account has not heard about yet — a run interrupted before its flush, or a
+  // save that failed — and overwriting would throw away work already paid for.
+  const merged = new Map<string, StoredScore>();
+  for (const score of account.scores) merged.set(score.jobId, score);
+  for (const score of read<StoredScore[]>(KEYS.lastScores, [])) {
+    const incoming = merged.get(score.jobId);
+    if (!incoming || score.at > incoming.at) merged.set(score.jobId, score);
+  }
+  writeQuiet(
+    KEYS.lastScores,
+    [...merged.values()].sort((a, b) => b.at - a.at).slice(0, MAX_SCORES),
+  );
+
+  /**
+   * The last search, newest wins.
+   *
+   * Compared by age rather than taken on faith: this device may have searched
+   * since the account was last written — a push that failed, or one still in
+   * flight — and overwriting a newer local run with an older stored one would
+   * throw away postings the user is looking at.
+   */
+  if (account.lastRun) {
+    const local = read<StoredRun | null>(KEYS.lastRun, null);
+    if (!local || account.lastRun.at >= local.at) {
+      writeQuiet(KEYS.lastRun, account.lastRun);
+    }
+  }
+
+  invalidate();
+  invalidateRun();
+}
+
+/** Writes without notifying, so hydrating six keys is one render, not six. */
+function writeQuiet(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Same trade as `write`: the app works, this browser just will not remember.
+  }
+}
+
+/**
+ * This browser's account-shaped state, for sending to the server.
+ *
+ * The contact block is absent by construction rather than by filtering — it is
+ * never read here — which is the point: there is no line to delete by accident.
+ */
+export function accountSnapshot(): {
+  profile: Omit<StoredProfile, "contact"> | null;
+  form: FormState;
+  saved: Job[];
+  applied: AppliedJob[];
+  hidden: HiddenJob[];
+  seen: string[];
+  scores: StoredScore[];
+} {
+  const snapshot = getSnapshot();
+  const stored = snapshot.profile;
+  return {
+    profile: stored
+      ? {
+          summary: stored.summary,
+          yearsExperience: stored.yearsExperience,
+          seniority: stored.seniority,
+          jobTitles: stored.jobTitles,
+          skills: stored.skills,
+          locations: stored.locations,
+          remotePreference: stored.remotePreference,
+          source: stored.source,
+          maskedResumeText: stored.maskedResumeText,
+        }
+      : null,
+    form: snapshot.form,
+    saved: Object.values(snapshot.saved),
+    applied: Object.values(snapshot.applied),
+    hidden: Object.values(snapshot.hiddenJobs),
+    seen: [...snapshot.seen],
+    scores: read<StoredScore[]>(KEYS.lastScores, []),
+  };
+}
+
+/**
+ * The last search as the account should hold it, or null when there is none.
+ *
+ * Separate from `accountSnapshot` on purpose. This is the one large thing —
+ * nine hundred postings and their rejected pile is megabytes — and it changes
+ * only when a search runs, so it must not ride along on the debounced save that
+ * follows every Save, Hide or profile edit.
+ */
+export function lastRunForAccount(): StoredRun | null {
+  return read<StoredRun | null>(KEYS.lastRun, null);
+}
+
+/** True when this browser holds anything worth carrying into an account. */
+export function hasLocalData(): boolean {
+  const snapshot = getSnapshot();
+  return Boolean(
+    snapshot.profile ||
+      Object.keys(snapshot.saved).length > 0 ||
+      Object.keys(snapshot.applied).length > 0 ||
+      Object.keys(snapshot.hiddenJobs).length > 0 ||
+      snapshot.seen.size > 0,
+  );
+}
+
+/**
+ * Clears everything that syncs to an account, and nothing else.
+ *
+ * This exists for the "Start fresh" answer to the carry-over question. It has
+ * to genuinely clear, because sync sends the whole snapshot: leaving the data
+ * in place and merely declining to push it would upload it anyway on the next
+ * change, which would make the button a lie.
+ *
+ * The Google AI key is NOT touched — it is per device, never part of an
+ * account, and losing it would mean pasting it again for no reason.
+ */
+export function clearSyncedLocalData(): void {
+  writeQuiet(KEYS.profile, null);
+  writeQuiet(KEYS.saved, {});
+  writeQuiet(KEYS.applied, {});
+  writeQuiet(KEYS.hidden, {});
+  writeQuiet(KEYS.hiddenLegacy, []);
+  writeQuiet(KEYS.seen, {});
+  writeQuiet(KEYS.prefs, DEFAULT_FORM);
+  writeQuiet(KEYS.lastScores, []);
+  clearLastRun();
 }

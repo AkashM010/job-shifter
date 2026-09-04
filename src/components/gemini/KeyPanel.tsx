@@ -17,7 +17,7 @@ import { clearGeminiKey, saveGeminiKey, useJobStore } from "@/lib/storage";
  * retired or unavailable model surfaces here rather than halfway through
  * someone's first search.
  */
-export default function KeyPanel() {
+export default function KeyPanel({ returning = false }: { returning?: boolean }) {
   const { geminiKey, geminiModel, geminiRequestsToday } = useJobStore();
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,6 +70,9 @@ export default function KeyPanel() {
               </a>
               .
             </p>
+            <p className="mt-1 text-xs leading-relaxed text-faint">
+              Saved on this device only. Signing in on your phone will ask for it once there too.
+            </p>
           </div>
           <div className="flex gap-2">
             <button
@@ -85,7 +88,7 @@ export default function KeyPanel() {
                 clearGeminiKey();
                 setMessage(null);
               }}
-              className="rounded-lg px-3 py-1.5 text-sm text-faint hover:text-bad"
+              className="btn hover:border-bad hover:text-bad"
             >
               Disconnect
             </button>
@@ -95,17 +98,34 @@ export default function KeyPanel() {
     );
   }
 
-  /* ---------- setup ---------- */
+  /* ---------- setup ----------
+     `returning` is the second-device case: an account with a profile in it,
+     opened somewhere the key has never been pasted. That is not an error and
+     not an incomplete setup — the key is per device by design (PRD §08) — so
+     it gets a welcome and a paste box rather than the three-step walkthrough
+     of a tool this person has already used. */
   return (
     <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-      <h2 className="text-base font-semibold">Connect your Google AI key</h2>
+      <h2 className="text-base font-semibold">
+        {returning ? "Welcome back" : "Connect your Google AI key"}
+      </h2>
       <p className="mt-1.5 text-sm leading-relaxed text-muted">
-        You will need a free key from Google. It takes about two minutes and costs nothing &mdash;
-        no card required. It is yours, it stays in this browser, and it spends only your own
-        allowance.
+        {returning ? (
+          <>
+            Your profile is here &mdash; paste your Google AI key to start searching. Keys are
+            saved per device, so this one is asking because it has not seen yours before, not
+            because anything is wrong.
+          </>
+        ) : (
+          <>
+            You will need a free key from Google. It takes about two minutes and costs nothing
+            &mdash; no card required. It is yours, it stays on this device, and it spends only
+            your own allowance.
+          </>
+        )}
       </p>
 
-      <ol className="mt-4 space-y-2 text-sm leading-relaxed text-muted">
+      <ol className={`space-y-2 text-sm leading-relaxed text-muted ${returning ? "hidden" : "mt-4"}`}>
         <li>
           <strong className="text-text">1.</strong> Open{" "}
           <a
@@ -162,7 +182,7 @@ export default function KeyPanel() {
               setDraft("");
               setMessage(null);
             }}
-            className="rounded-lg px-3 py-2.5 text-sm text-faint hover:text-text"
+            className="btn btn-lg hover:border-accent hover:text-accent"
           >
             Cancel
           </button>
@@ -180,10 +200,11 @@ export default function KeyPanel() {
       )}
 
       <p className="mt-3 text-xs leading-relaxed text-faint">
-        Saved in this browser only &mdash; we never see it, and it is never sent to our server. If
-        you clear your browser data you will paste it again. The test makes one real call to{" "}
-        <span className="font-mono">{GEMINI.screeningModel}</span>, the same model your searches
-        will use.
+        Your key is saved on this device only &mdash; that is why we never see it, and why it is
+        never sent to our server. If you open Job Sifter on your phone, you will paste it there
+        once too. Clearing your browser data means pasting it again. The test makes one real call
+        to <span className="font-mono">{GEMINI.screeningModel}</span>, the same model your
+        searches will use.
       </p>
     </section>
   );

@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import AccountBar from "./auth/AccountBar";
+import CarryOver from "./auth/CarryOver";
+import AdvancedKeys from "./gemini/AdvancedKeys";
 import RejectedPile from "./RejectedPile";
 import RestoredRun from "./RestoredRun";
 import ResultsList from "./ResultsList";
@@ -20,15 +23,26 @@ import {
   type RunProgress,
 } from "@/lib/gemini/run";
 import type { ScreenResult } from "@/lib/gemini/screen";
+import type { StoredScore } from "@/lib/storage";
 import { buildMaskedProfile, isUsable } from "@/lib/profile/masked";
 import { toRequest, type FormState } from "@/lib/form";
+import {
+  accountHasProfile,
+  applyAccount,
+  loadAccount,
+  pushAccount,
+  pushLastRun,
+  type LoadedAccount,
+} from "@/lib/account/sync";
 import { plural } from "@/lib/format";
 import {
   clearHidden,
   clearLastRun,
+  clearSyncedLocalData,
   clearRunSeen,
   clearSeen,
   currentSeenIds,
+  hasLocalData,
   markSeen,
   recordCalls,
   recordGeminiRequests,
@@ -36,8 +50,7 @@ import {
   saveGeminiKey,
   saveLastRun,
   saveLastScores,
-  scoresAreStale,
-  setUnlocked,
+  staleScoreCount,
   toggleApplied,
   toggleHidden,
   toggleSaved,
@@ -74,7 +87,14 @@ const IDLE_SCREENING: ScreeningState = {
  */
 const SCORE_FLUSH_EVERY = 10;
 
-export default function JobSifter() {
+export default function JobSifter({
+  email,
+  accountsOn,
+}: {
+  /** null when this deployment has no Supabase project — phase 2 behaviour. */
+  email: string | null;
+  accountsOn: boolean;
+}) {
   const store = useJobStore();
   const {
     form,
@@ -122,6 +142,31 @@ export default function JobSifter() {
    * on its own from a button that only mentioned Adzuna calls.
    */
   const [pendingScreening, setPendingScreening] = useState<Job[]>([]);
+  /** null while the account is still loading, so nothing is pushed over it. */
+  const [account, setAccount] = useState<LoadedAccount | null>(null);
+  const [accountReady, setAccountReady] = useState(!accountsOn);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  /**
+   * Set when this browser holds phase 2 data and the account is empty. Neither
+   * side may overwrite the other until the user says which they meant.
+   */
+  const [carryOver, setCarryOver] = useState(false);
+  const [carrying, setCarrying] = useState(false);
+  /** Set when a store change came from hydrating, not from the user. */
+  const skipNextPush = useRef(false);
+  /**
+   * Whether this browser has the account's data yet.
+   *
+   * Saved, applied and hidden are REPLACED on the server, not merged — unsaving
+   * a job has to be able to delete a row. That makes an empty local list a
+   * destructive instruction, and a browser that has not loaded the account yet
+   * has an empty list for a completely different reason.
+   *
+   * `accountReady` is not enough: it goes true even when loading FAILED, which
+   * is exactly the moment this browser knows least and would do most damage.
+   * Nothing is pushed until this is true.
+   */
+  const hydrated = useRef(false);
 
   const updateForm = useCallback((next: FormState) => saveForm(next), []);
 
@@ -146,7 +191,7 @@ export default function JobSifter() {
    * design.
    */
   const storedScores = useMemo(
-    () => new Map(lastRun.scores.map((result) => [result.jobId, result])),
+    () => new Map(lastRun.scores.map((score) => [score.jobId, score.result])),
     [lastRun.scores],
   );
   const scores = useMemo(
@@ -163,7 +208,15 @@ export default function JobSifter() {
    * fit of 78 once the profile says five, and showing the old number unlabelled
    * would be the same mistake as a green "no degree mentioned".
    */
-  const scoresStale = scoresAreStale(lastRun.run, masked?.text ?? "");
+  /**
+   * How many stored scores were judged against a different profile.
+   *
+   * Counted per score rather than per search, because after editing a profile
+   * you re-score some postings and not others — one verdict for the whole run
+   * would have to call the new ones stale or the old ones current, and both are
+   * wrong.
+   */
+  const staleCount = staleScoreCount(lastRun.scores, masked?.text ?? "");
 
   const runScreening = useCallback(
     async (jobs: Job[]) => {
@@ -182,7 +235,21 @@ export default function JobSifter() {
 
       // Everything known so far, so a periodic flush writes the whole picture
       // rather than only this batch.
-      const flushed = new Map(scores);
+      const fingerprint = masked.text;
+      const stamp = (result: ScreenResult): StoredScore => ({
+        jobId: result.jobId,
+        result,
+        fingerprint,
+        at: Date.now(),
+      });
+      const flushed = new Map<string, StoredScore>(
+        [...scores].map(([id, result]) => [
+          id,
+          // Anything already on screen keeps whatever fingerprint it had; only
+          // what this run produces is stamped with the current profile.
+          lastRun.scores.find((s) => s.jobId === id) ?? stamp(result),
+        ]),
+      );
 
       const outcome = await screenAll({
         jobs,
@@ -193,14 +260,14 @@ export default function JobSifter() {
         signal: controller.signal,
         onProgress: (progress) => setScreening((s) => ({ ...s, progress })),
         onResult: (result) => {
-          flushed.set(result.jobId, result);
+          flushed.set(result.jobId, stamp(result));
           if (flushed.size % SCORE_FLUSH_EVERY === 0) saveLastScores([...flushed.values()]);
           setScreening((s) => ({ ...s, results: new Map(s.results).set(result.jobId, result) }));
         },
       });
 
       // Cancelled, exhausted or finished — whatever was paid for is kept.
-      for (const [id, result] of outcome.results) flushed.set(id, result);
+      for (const [, result] of outcome.results) flushed.set(result.jobId, stamp(result));
       saveLastScores([...flushed.values()]);
 
       recordGeminiRequests(outcome.requestsSpent);
@@ -215,7 +282,7 @@ export default function JobSifter() {
       }));
       abortRef.current = null;
     },
-    [canScreen, masked, geminiKey, geminiModel, profile, scores],
+    [canScreen, masked, geminiKey, geminiModel, profile, scores, lastRun.scores],
   );
 
   const search = useCallback(
@@ -255,7 +322,9 @@ export default function JobSifter() {
           const err = body as ApiError;
           // A stale gate cookie sends the user back to the passphrase screen
           // rather than showing a search error they cannot act on.
-          if (err.locked) setUnlocked(false);
+          // A dead session means the sign-in screen, not a search error the
+          // user can do nothing about.
+          if (err.signedOut) window.location.reload();
           setError(err.error ?? "The search could not be completed.");
           setNeedsSetup(err.needsSetup === true);
           setAllowanceGone(err.allowanceExhausted === true);
@@ -277,6 +346,18 @@ export default function JobSifter() {
         });
         setStorageFull(outcome === "too_large");
         recordCalls(data.callsUsed);
+        /**
+         * Push the run itself, once, here — not on the debounced save.
+         *
+         * It is the only part of an account measured in megabytes, and it
+         * changes only when a search runs. Riding along on every Save or Hide
+         * would re-upload nine hundred postings to record one click.
+         */
+        if (accountsOn) {
+          void pushLastRun("current").then((result) => {
+            if (!result.ok) setSyncError(result.message ?? null);
+          });
+        }
       } catch {
         setError("Could not reach the search service. Check your connection and try again.");
         setRestored(true);
@@ -296,10 +377,107 @@ export default function JobSifter() {
       if (worth.length > ASK_BEFORE_SCREENING) setPendingScreening(worth);
       else void runScreening(worth);
     },
-    [form, hidden, runScreening, lastRun.run, masked],
+    [form, hidden, runScreening, lastRun.run, masked, accountsOn],
   );
 
   const cancelScreening = useCallback(() => abortRef.current?.abort(), []);
+
+  /**
+   * Load the account once, and decide what to do about anything already in
+   * this browser.
+   *
+   * Three outcomes: an account with a profile wins and is written down here;
+   * an empty account with a full browser asks first (phase 2 data must not be
+   * silently discarded, nor silently uploaded); an empty account with an empty
+   * browser is a new user and needs neither.
+   */
+  useEffect(() => {
+    if (!accountsOn) return;
+    const controller = new AbortController();
+    void (async () => {
+      const result = await loadAccount(controller.signal);
+      if (controller.signal.aborted) return;
+      if (result.status !== "ok") {
+        if (result.status === "error") setSyncError(result.message);
+        setAccountReady(true);
+        return;
+      }
+      if (accountHasProfile(result.account) || result.account.lastRun) {
+        skipNextPush.current = true;
+        applyAccount(result.account);
+        hydrated.current = true;
+      } else if (hasLocalData()) {
+        setCarryOver(true);
+      } else {
+        // Nothing on either side. There is nothing to hydrate, and nothing this
+        // browser could overwrite, so it is safe to start syncing.
+        hydrated.current = true;
+      }
+      setAccount(result.account);
+      setAccountReady(true);
+    })();
+    return () => controller.abort();
+  }, [accountsOn]);
+
+  /**
+   * Push this browser's state up whenever it changes.
+   *
+   * Debounced, because marking six jobs applied in a row is one save, not six.
+   * Held back until the account has loaded and any carry-over question is
+   * answered — pushing before then would overwrite the account with whatever
+   * this browser happened to have.
+   */
+  useEffect(() => {
+    if (!accountsOn || !accountReady || carryOver) return;
+    // Never push over an account this browser has not read. See `hydrated`.
+    if (!hydrated.current) return;
+    // Hydrating writes to storage, which changes the store, which lands here.
+    // Pushing then would send the account straight back to itself on every page
+    // load — a wasted round trip carrying the whole resume text with it.
+    if (skipNextPush.current) {
+      skipNextPush.current = false;
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void pushAccount(controller.signal).then((result) => {
+        if (controller.signal.aborted) return;
+        setSyncError(result.ok ? null : (result.message ?? null));
+      });
+    }, 1_500);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [accountsOn, accountReady, carryOver, store]);
+
+  const acceptCarryOver = useCallback(async () => {
+    setCarrying(true);
+    // The user has said this browser's data is the truth, so it may now write.
+    hydrated.current = true;
+    const result = await pushAccount();
+    setCarrying(false);
+    setSyncError(result.ok ? null : (result.message ?? null));
+    // Kept open on failure: telling somebody their work moved when it did not
+    // is the one outcome worse than asking twice.
+    if (result.ok) setCarryOver(false);
+  }, []);
+
+  const declineCarryOver = useCallback(() => {
+    // This genuinely clears, and has to. Sync sends the whole snapshot, so
+    // leaving the data here and merely not pushing it now would have uploaded
+    // it on the very next change — the opposite of what was asked for. The
+    // button says so and asks twice.
+    clearSyncedLocalData();
+    hydrated.current = true;
+    setCarryOver(false);
+  }, []);
+
+  const reloadAccount = useCallback(() => {
+    void loadAccount().then((result) => {
+      if (result.status === "ok") setAccount(result.account);
+    });
+  }, []);
 
   /**
    * Scores flush every SCORE_FLUSH_EVERY results, so a refresh mid-run loses
@@ -407,7 +585,10 @@ export default function JobSifter() {
     setScreening(IDLE_SCREENING);
     setPendingScreening([]);
     setStatus("idle");
-  }, []);
+    // Clearing results is a decision about the account, not a tidy-up on one
+    // device — otherwise the next page load would pull the same run back down.
+    if (accountsOn) void pushLastRun(null);
+  }, [accountsOn]);
 
   // ScreeningStatus counts what has been scored, which includes anything
   // restored from storage — not only what this session paid for.
@@ -416,11 +597,49 @@ export default function JobSifter() {
     [screening, scores],
   );
 
+  /**
+   * A profile in the account, no key on this device. That is the second-device
+   * case, not an error: the key is per device by design (PRD §08).
+   */
+  const returningWithoutKey = Boolean(accountsOn && profile && !geminiKey);
+
+  if (accountsOn && !accountReady) {
+    return (
+      <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
+        Loading your account...
+      </p>
+    );
+  }
+
   return (
     <div className="space-y-5">
       <ScrollNav />
-      <ProfilePanel />
-      <KeyPanel />
+
+      {email && (
+        <AccountBar
+          email={email}
+          syncError={syncError}
+          ownAdzunaKey={Boolean(account?.hasOwnAdzunaKey)}
+        />
+      )}
+
+      {carryOver && (
+        <CarryOver
+          busy={carrying}
+          counts={{
+            profile: Boolean(profile),
+            saved: Object.keys(saved).length,
+            applied: Object.keys(applied).length,
+            hidden: Object.keys(hiddenJobs).length,
+            seen: seen.size,
+          }}
+          onCarryOver={() => void acceptCarryOver()}
+          onDiscard={declineCarryOver}
+        />
+      )}
+
+      <ProfilePanel accountsOn={accountsOn} />
+      <KeyPanel returning={returningWithoutKey} />
 
       <SearchForm
         form={form}
@@ -476,14 +695,21 @@ export default function JobSifter() {
         </p>
       )}
 
+      {accountsOn && (
+        <AdvancedKeys
+          hasOwnKey={Boolean(account?.hasOwnAdzunaKey)}
+          onChanged={reloadAccount}
+        />
+      )}
+
       {response && status !== "searching" && (
         <>
-          {lastRun.run && (restored || scoresStale) && (
+          {lastRun.run && (restored || staleCount > 0) && (
             <RestoredRun
               at={lastRun.run.at}
               whats={lastRun.run.whats}
               restored={restored}
-              scoresStale={scoresStale}
+              staleCount={staleCount}
               scoredCount={scores.size}
               onDiscard={handleDiscardRun}
             />
@@ -516,7 +742,12 @@ export default function JobSifter() {
             </div>
             <p className="text-sm text-muted">
               {plural(response.fetched, "posting")} fetched &middot;{" "}
-              {plural(response.callsUsed, "API call")} spent
+              {plural(response.callsUsed, "API call")} spent{" "}
+              <span className="text-faint">
+                {response.allowance === "own"
+                  ? "from your own Adzuna allowance"
+                  : "from the shared allowance"}
+              </span>
             </p>
           </div>
 
