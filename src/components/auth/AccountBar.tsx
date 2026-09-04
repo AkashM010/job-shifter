@@ -44,7 +44,16 @@ export default function AccountBar({
     clearSyncedLocalData();
     clearGeminiKey();
 
-    await supabase.auth.signOut();
+    /**
+     * `scope: "local"` — sign out THIS device only.
+     *
+     * Supabase defaults to `global`, which revokes the refresh token for every
+     * device the account is signed in on. Pressing Sign out on a phone would
+     * therefore sign the same person out of their laptop mid-search, with no
+     * warning and no obvious cause. Nobody expects a sign-out button to reach
+     * across devices, and this app has no reason to offer it.
+     */
+    await supabase.auth.signOut({ scope: "local" });
     // A full reload rather than a router refresh: signing out should leave no
     // account data in memory, and throwing the page away is the only way to be
     // sure of that. The server then renders the sign-in screen, because the

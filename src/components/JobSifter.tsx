@@ -28,6 +28,13 @@ import type { StoredScore } from "@/lib/storage";
 import { buildMaskedProfile, isUsable } from "@/lib/profile/masked";
 import { toRequest, type FormState } from "@/lib/form";
 import {
+  acquireSearchLock,
+  beatSearchLock,
+  describeLock,
+  releaseSearchLock,
+  type LockRow,
+} from "@/lib/account/lock";
+import {
   accountHasProfile,
   applyAccount,
   loadAccount,
@@ -167,6 +174,14 @@ export default function JobSifter({
    */
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
   /**
+   * Set when another device holds the search lock.
+   *
+   * An account has one last search and one set of scores, so two devices
+   * searching at once destroy each other's work. Rather than let the second one
+   * win silently, it is refused and told what is running.
+   */
+  const [blockedBy, setBlockedBy] = useState<LockRow | null>(null);
+  /**
    * Whether this browser has the account's data yet.
    *
    * Saved, applied and hidden are REPLACED on the server, not merged — unsaving
@@ -303,6 +318,17 @@ export default function JobSifter({
   const search = useCallback(
     async (whats: string[]) => {
       abortRef.current?.abort();
+
+      // Refuse rather than trample: one account, one search at a time.
+      if (accountsOn) {
+        const lock = await acquireSearchLock();
+        if (lock.status === "busy") {
+          setBlockedBy(lock.held);
+          return;
+        }
+      }
+      setBlockedBy(null);
+
       setStatus("searching");
       setError(null);
       setNeedsSetup(false);
@@ -517,6 +543,34 @@ export default function JobSifter({
       if (result.status === "ok") setAccount(result.account);
     });
   }, []);
+
+  /**
+   * Tell the account this device is still working.
+   *
+   * Without it the lock would expire after ninety seconds and another device
+   * could take over mid-run — which is the clash this exists to prevent. It
+   * also carries the progress, so the waiting device can say "42 of 129 scored"
+   * instead of an unexplained "please wait".
+   */
+  useEffect(() => {
+    if (!accountsOn) return;
+    const working = status === "searching" || screening.running;
+    if (!working) return;
+
+    const phase = screening.running ? "scoring" : "fetching";
+    const done = screening.progress?.done ?? 0;
+    const total = screening.progress?.total ?? 0;
+    void beatSearchLock(phase, done, total);
+    const timer = setInterval(() => void beatSearchLock(phase, done, total), 25_000);
+    return () => clearInterval(timer);
+  }, [accountsOn, status, screening.running, screening.progress]);
+
+  /** Hand the lock back once this device has stopped working. */
+  useEffect(() => {
+    if (!accountsOn) return;
+    if (status === "searching" || screening.running) return;
+    void releaseSearchLock();
+  }, [accountsOn, status, screening.running]);
 
   /**
    * Scores flush every SCORE_FLUSH_EVERY results, so a refresh mid-run loses
@@ -740,6 +794,35 @@ export default function JobSifter({
                 ? "Add a summary or a few skills to your profile and results will be scored for fit."
                 : "Connect a Google AI key above and results will also be scored for fit."}
         </p>
+      )}
+
+      {blockedBy && (
+        <div className="rounded-xl border border-warn bg-warn-soft p-4">
+          <p className="text-sm font-medium text-text">
+            {blockedBy.phase === "scoring"
+              ? "Scoring is already running on another device."
+              : "A search is already running on another device."}
+          </p>
+          <p className="mt-1 text-sm leading-relaxed text-muted">{describeLock(blockedBy)}</p>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            Your account keeps one search and one set of fit scores, so starting another now
+            would delete the one in progress. Nothing has been changed &mdash; wait for it to
+            finish, then search again.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setBlockedBy(null)}
+              className="btn hover:border-accent hover:text-accent"
+            >
+              Check again
+            </button>
+            <span className="text-xs leading-relaxed text-faint">
+              If that device was closed mid-search, this clears itself after about a minute and a
+              half.
+            </span>
+          </div>
+        </div>
       )}
 
       {needsSetup && <SetupNotice />}
