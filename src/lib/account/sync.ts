@@ -196,6 +196,13 @@ export async function pushAccount(signal?: AbortSignal): Promise<{ ok: boolean; 
  */
 export async function pushLastRun(
   run: StoredRun | null | "current",
+  /**
+   * The scores that survived pruning, sent as a REPLACEMENT rather than a
+   * merge. Passing them here is what deletes the previous search's scores from
+   * the account — without it they would accumulate, because the normal save
+   * path only ever adds.
+   */
+  scores?: StoredScore[],
 ): Promise<{ ok: boolean; message?: string }> {
   const payload = run === "current" ? lastRunForAccount() : run;
 
@@ -213,7 +220,11 @@ export async function pushLastRun(
     const res = await fetch("/api/account", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ lastRun: payload }),
+      body: JSON.stringify(
+        scores === undefined
+          ? { lastRun: payload }
+          : { lastRun: payload, scores, replaceScores: true },
+      ),
     });
     if (res.ok) return { ok: true };
     const failure = (await res.json().catch(() => ({}))) as { error?: string };

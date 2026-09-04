@@ -229,6 +229,11 @@ export function unhide(id: string): void {
   dropLegacyHidden(id);
 }
 
+/** Whether a posting is hidden right now, read fresh rather than from a render. */
+export function currentlyHidden(id: string): boolean {
+  return Boolean(read<Record<string, HiddenJob>>(KEYS.hidden, {})[id]);
+}
+
 export function clearHidden(): void {
   write(KEYS.hidden, {});
   write(KEYS.hiddenLegacy, []);
@@ -509,6 +514,44 @@ export function saveLastScores(incoming: StoredScore[]): void {
     // failure than losing the run, and the run's own message already covers it.
   }
   invalidateRun();
+}
+
+/**
+ * Drops every score except the ones still worth holding.
+ *
+ * Scores used to accumulate across searches, which meant the account slowly
+ * filled with judgements about postings nobody would ever see again. Now each
+ * search keeps only what it can still show: the postings in front of you, plus
+ * anything you saved, applied to or hid — those live in their own tabs and
+ * would look broken without their scores.
+ *
+ * Returns what survived, so the caller can send exactly that to the server
+ * rather than working it out twice.
+ */
+/**
+ * The stored scores, read fresh.
+ *
+ * A screening run must seed itself from this rather than from a render-time
+ * snapshot: a search prunes the previous run's scores milliseconds earlier, and
+ * React has not re-rendered yet, so anything captured in a closure is already
+ * wrong. Seeding from a stale map wrote every pruned score straight back on the
+ * first flush, which is exactly the accumulation the prune exists to stop.
+ */
+export function currentScores(): StoredScore[] {
+  return read<StoredScore[]>(KEYS.lastScores, []);
+}
+
+export function pruneScores(keep: Set<string>): StoredScore[] {
+  const kept = read<StoredScore[]>(KEYS.lastScores, []).filter((score) =>
+    keep.has(score.jobId),
+  );
+  try {
+    window.localStorage.setItem(KEYS.lastScores, JSON.stringify(kept));
+  } catch {
+    // Strictly smaller than what was already there, so this should not fail.
+  }
+  invalidateRun();
+  return kept;
 }
 
 export function clearLastRun(): void {

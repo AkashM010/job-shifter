@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { browserSupabase } from "@/lib/supabase/client";
+import { clearGeminiKey, clearSyncedLocalData } from "@/lib/storage";
 
 /**
  * Who is signed in, where their things are kept, and the way out.
@@ -25,6 +26,24 @@ export default function AccountBar({
     const supabase = browserSupabase();
     if (!supabase) return;
     setBusy(true);
+
+    /**
+     * Empty this browser before ending the session.
+     *
+     * Signing out used to end the session and leave everything else: the
+     * profile, the resume text, the job lists, the scores and the key all sat
+     * in localStorage waiting. Sign in as somebody else on that browser and the
+     * carry-over prompt would offer to upload the PREVIOUS person's profile and
+     * resume into the new account — one press from a genuine leak between two
+     * accounts.
+     *
+     * The key goes too. It is per device by design, but a Google credential
+     * left behind on a browser somebody has just signed out of is the wrong
+     * default; pasting it again is a small price for a deliberate sign-out.
+     */
+    clearSyncedLocalData();
+    clearGeminiKey();
+
     await supabase.auth.signOut();
     // A full reload rather than a router refresh: signing out should leave no
     // account data in memory, and throwing the page away is the only way to be

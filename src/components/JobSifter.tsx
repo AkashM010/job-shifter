@@ -8,6 +8,7 @@ import RejectedPile from "./RejectedPile";
 import RestoredRun from "./RestoredRun";
 import ResultsList from "./ResultsList";
 import ScrollNav from "./ScrollNav";
+import Toast from "./Toast";
 import ScreeningGate from "./ScreeningGate";
 import ScreeningStatus from "./ScreeningStatus";
 import SearchForm from "./SearchForm";
@@ -39,6 +40,8 @@ import {
   clearHidden,
   clearLastRun,
   clearSyncedLocalData,
+  currentScores,
+  currentlyHidden,
   clearRunSeen,
   clearSeen,
   currentSeenIds,
@@ -49,6 +52,7 @@ import {
   saveForm,
   saveGeminiKey,
   saveLastRun,
+  pruneScores,
   saveLastScores,
   staleScoreCount,
   toggleApplied,
@@ -155,6 +159,14 @@ export default function JobSifter({
   /** Set when a store change came from hydrating, not from the user. */
   const skipNextPush = useRef(false);
   /**
+   * What just happened, so an action that removes something from view says so.
+   *
+   * Hiding used to be silent: the card vanished and nothing acknowledged the
+   * press or mentioned that it applies to every future search. The undo is the
+   * reason hiding can stay a single press instead of a confirm dialog.
+   */
+  const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null);
+  /**
    * Whether this browser has the account's data yet.
    *
    * Saved, applied and hidden are REPLACED on the server, not merged — unsaving
@@ -242,13 +254,16 @@ export default function JobSifter({
         fingerprint,
         at: Date.now(),
       });
+      /**
+       * Seeded from storage, NOT from the render-time `scores` map.
+       *
+       * A search prunes the previous run's scores a few milliseconds before
+       * this runs, and React has not re-rendered yet — so the closure still
+       * holds the pruned entries. Seeding from it wrote every one of them back
+       * on the first flush, which quietly undid the prune entirely.
+       */
       const flushed = new Map<string, StoredScore>(
-        [...scores].map(([id, result]) => [
-          id,
-          // Anything already on screen keeps whatever fingerprint it had; only
-          // what this run produces is stamped with the current profile.
-          lastRun.scores.find((s) => s.jobId === id) ?? stamp(result),
-        ]),
+        currentScores().map((score) => [score.jobId, score]),
       );
 
       const outcome = await screenAll({
@@ -282,7 +297,7 @@ export default function JobSifter({
       }));
       abortRef.current = null;
     },
-    [canScreen, masked, geminiKey, geminiModel, profile, scores, lastRun.scores],
+    [canScreen, masked, geminiKey, geminiModel, profile],
   );
 
   const search = useCallback(
@@ -353,8 +368,23 @@ export default function JobSifter({
          * changes only when a search runs. Riding along on every Save or Hide
          * would re-upload nine hundred postings to record one click.
          */
+        /**
+         * Drop the previous search's scores, keeping only what can still be
+         * shown: this search's postings, plus anything saved, applied to or
+         * hidden — those have their own tabs and would look broken without a
+         * score. Pruned locally first, then sent as a replacement so the
+         * account matches rather than accumulating.
+         */
+        const keepScores = new Set<string>([
+          ...data.kept.map((job) => job.id),
+          ...Object.keys(saved),
+          ...Object.keys(applied),
+          ...Object.keys(hiddenJobs),
+        ]);
+        const survivingScores = pruneScores(keepScores);
+
         if (accountsOn) {
-          void pushLastRun("current").then((result) => {
+          void pushLastRun("current", survivingScores).then((result) => {
             if (!result.ok) setSyncError(result.message ?? null);
           });
         }
@@ -366,18 +396,27 @@ export default function JobSifter({
         setStatus("done");
       }
 
-      // Only what survived the free filters is worth spending the AI on — that
-      // ordering is the whole trick (PRD §05).
+      /**
+       * Only what survived the free filters is worth spending the AI on — that
+       * ordering is the whole trick (PRD §05).
+       *
+       * The already-seen check belongs here and was missing. Scoring used one
+       * filter and the visible list used another, so a posting from an earlier
+       * search was scored and then hidden as "already seen" — a Gemini request
+       * and five seconds spent on an answer nobody would ever be shown.
+       */
+      const alreadySeen = currentSeenIds();
       const worth = data.kept.filter(
         (job) =>
           !hidden.has(job.id) &&
+          !(form.excludeSeen && alreadySeen.has(job.id)) &&
           !(form.hideDegreeRequired && job.degree === FILTERABLE_VERDICT),
       );
       // Small piles just run. Big ones ask first — the cost is the user's.
       if (worth.length > ASK_BEFORE_SCREENING) setPendingScreening(worth);
       else void runScreening(worth);
     },
-    [form, hidden, runScreening, lastRun.run, masked, accountsOn],
+    [form, hidden, runScreening, lastRun.run, masked, accountsOn, saved, applied, hiddenJobs],
   );
 
   const cancelScreening = useCallback(() => abortRef.current?.abort(), []);
@@ -571,6 +610,35 @@ export default function JobSifter({
           ? hiddenList
           : visible;
 
+  /**
+   * Clears the message after a few seconds.
+   *
+   * Long enough to read a sentence and reach for Undo; short enough not to sit
+   * over the list. Cleared on any new message too, so two quick hides do not
+   * leave a stale one behind.
+   */
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 7_000);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  const hideWithUndo = useCallback((job: Job) => {
+    const wasHidden = currentlyHidden(job.id);
+    toggleHidden(job);
+    setToast(
+      wasHidden
+        ? { text: `"${job.title}" is back in your matches.` }
+        : {
+            text: `"${job.title}" hidden — it will stay out of future searches too.`,
+            undo: () => {
+              unhide(job.id);
+              setToast(null);
+            },
+          },
+    );
+  }, []);
+
   const showSeenAnyway = useCallback(() => saveForm({ ...form, excludeSeen: false }), [form]);
 
   const handleClearHistory = useCallback(() => {
@@ -614,6 +682,16 @@ export default function JobSifter({
   return (
     <div className="space-y-5">
       <ScrollNav />
+
+      {toast && (
+        <Toast
+          text={toast.text}
+          actionLabel={toast.undo ? "Undo" : undefined}
+          onAction={toast.undo}
+          onDismiss={() => setToast(null)}
+        />
+      )}
+
 
       {email && (
         <AccountBar
@@ -812,7 +890,7 @@ export default function JobSifter({
               hidden={hidden}
               onToggleSave={toggleSaved}
               onToggleApplied={toggleApplied}
-              onHide={toggleHidden}
+              onHide={hideWithUndo}
             />
           ) : (
             <EmptyState view={view} rejectedCount={allRejected.length} fetched={response.fetched} />

@@ -314,6 +314,21 @@ export async function PUT(request: Request) {
    * paid for.
    */
   if (Array.isArray(body.scores)) {
+    /**
+     * `replaceScores` turns this from a merge into a replacement.
+     *
+     * Scores accumulate during a run — each flush adds a few more — so the
+     * normal path only ever adds. But a NEW SEARCH means the previous search's
+     * scores are dead weight: judgements about postings that are no longer on
+     * screen and will not come back, because the already-seen filter keeps them
+     * out. The client works out what still deserves to live (the current
+     * search, plus anything saved, applied to or hidden) and sends exactly
+     * that; anything else is deleted here.
+     *
+     * The removals are worked out by difference and chunked, for the same
+     * reason as the job lists: PostgREST filters travel in the query string, so
+     * a thousand ids in one `not in (…)` is an eleven-kilobyte URL and a 414.
+     */
     const rows = body.scores
       .filter(
         (item): item is { jobId: string; result: unknown; fingerprint?: string; at?: number } =>
@@ -327,6 +342,28 @@ export async function PUT(request: Request) {
         profile_fingerprint: typeof item.fingerprint === "string" ? item.fingerprint.slice(0, 8_000) : "",
         scored_at: new Date(Number(item.at) || Date.now()).toISOString(),
       }));
+    if (body.replaceScores === true) {
+      const keep = new Set(rows.map((r) => r.job_id));
+      const { data: existing, error: readError } = await supabase
+        .from("job_scores")
+        .select("job_id")
+        .eq("user_id", user.id);
+      fail("fit scores (reading)", readError);
+
+      const gone = ((existing as { job_id: string }[] | null) ?? [])
+        .map((row) => row.job_id)
+        .filter((id) => !keep.has(id));
+
+      for (const batch of chunk(gone, 100)) {
+        const { error } = await supabase
+          .from("job_scores")
+          .delete()
+          .eq("user_id", user.id)
+          .in("job_id", batch);
+        fail("fit scores (removals)", error);
+      }
+    }
+
     for (const batch of chunk(rows, 500)) {
       const { error } = await supabase.from("job_scores").upsert(batch);
       fail("fit scores", error);
