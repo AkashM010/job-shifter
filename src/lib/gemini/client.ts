@@ -190,9 +190,34 @@ export interface KeyTestResult {
   message: string;
 }
 
+/**
+ * Retries once on a fault that is Google's rather than the key's.
+ *
+ * A 503 "model overloaded" is routine on the free tier — especially minutes
+ * after a scoring run has pushed a couple of hundred requests through the same
+ * model. Landing that on the key setup screen tells somebody their brand new
+ * key is broken when it is fine, and PRD §14 names that screen as the single
+ * biggest place people give up. So the retry is here rather than in the
+ * message.
+ *
+ * Only server faults and rate limits are retried. A rejected key is a real
+ * answer and retrying it would only waste the person's time.
+ */
+const RETRYABLE: ReadonlySet<GeminiFailure> = new Set(["server", "rate_limited", "timeout"]);
+
 export async function testKey(apiKey: string, signal?: AbortSignal): Promise<KeyTestResult> {
-  const attempt = async (model: GeminiModel) =>
+  const once = async (model: GeminiModel) =>
     generate({ apiKey, model, prompt: "Reply with the single word: ready", signal });
+
+  const attempt = async (model: GeminiModel) => {
+    try {
+      return await once(model);
+    } catch (error) {
+      if (!(error instanceof GeminiError) || !RETRYABLE.has(error.kind)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, error.retryAfter ?? 2_000));
+      return once(model);
+    }
+  };
 
   try {
     await attempt(GEMINI.screeningModel);
