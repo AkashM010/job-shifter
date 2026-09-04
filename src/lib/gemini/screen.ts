@@ -303,6 +303,10 @@ export async function screenJob(options: ScreenOptions): Promise<ScreenOutcome> 
       prompt,
       responseSchema: SCREEN_SCHEMA as unknown as Record<string, unknown>,
       signal: options.signal,
+      // A job snippet is 500 characters, so a slow answer here is a stuck one.
+      // Failing fast matters: two hundred postings at ninety seconds each would
+      // be five hours of waiting for a run that is going nowhere.
+      timeoutMs: 45_000,
     });
 
   try {

@@ -136,6 +136,13 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
             {busy ? "Reading your resume..." : "Upload a resume"}
           </button>
           <span className="text-xs text-faint">PDF or .docx, up to 10 MB</span>
+          {busy && (
+            <span className="text-xs leading-relaxed text-muted">
+              Reading the file here, then one AI request to propose your job titles. That request
+              can take up to a minute &mdash; your whole resume is a far larger question than a
+              job advert, so it is slower than the per-job scoring you have seen.
+            </span>
+          )}
           <button
             type="button"
             onClick={startManually}

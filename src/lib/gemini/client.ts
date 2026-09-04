@@ -18,7 +18,8 @@ export type GeminiFailure =
   | "blocked"
   | "network"
   | "bad_response"
-  | "server";
+  | "server"
+  | "timeout";
 
 export class GeminiError extends Error {
   constructor(
@@ -47,6 +48,8 @@ export const FAILURE_MESSAGES: Record<GeminiFailure, string> = {
   network: "Could not reach Google. Check your connection and try again.",
   bad_response: "Google replied with something this app could not read.",
   server: "Google's API had a problem at their end. Trying again usually works.",
+  timeout:
+    "Google did not answer in time. Nothing was lost — try again, and if it keeps happening the model is likely busy rather than anything being wrong at your end.",
 };
 
 interface GeminiApiError {
@@ -76,6 +79,13 @@ function readRetryAfter(response: Response, body: GeminiApiError): number | unde
   return match ? Number(match[1]) : undefined;
 }
 
+/**
+ * Long enough that a slow but real answer still lands, short enough that a
+ * hung request does not look like work. Scoring passes something shorter,
+ * because a job snippet is a fraction of the size of a resume.
+ */
+const DEFAULT_TIMEOUT_MS = 90_000;
+
 export interface GenerateOptions {
   apiKey: string;
   model: GeminiModel;
@@ -83,12 +93,32 @@ export interface GenerateOptions {
   /** A JSON Schema. When set, the model is asked to reply as JSON. */
   responseSchema?: Record<string, unknown>;
   signal?: AbortSignal;
+  /**
+   * How long to wait for Google before giving up.
+   *
+   * There was no limit at all, which meant a request Google never answered
+   * left the app spinning indefinitely — the upload button stuck on "Reading
+   * your resume..." with no error and no way to tell whether it was working.
+   * The Adzuna call has had a fifteen second cap since phase 1; this had none.
+   *
+   * Generous by default because a long prompt legitimately takes a while, and
+   * cutting off a real answer wastes the request.
+   */
+  timeoutMs?: number;
   temperature?: number;
 }
 
 /** One call. Returns the model's text, which is JSON when a schema was given. */
 export async function generate(options: GenerateOptions): Promise<string> {
   const url = `${GEMINI.apiBase}/models/${encodeURIComponent(options.model)}:generateContent`;
+
+  const budget = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const deadline = AbortSignal.timeout(budget);
+  // Either the caller cancelling or the deadline passing ends the request; the
+  // two are told apart afterwards so a cancel is not reported as a timeout.
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, deadline])
+    : deadline;
 
   let response: Response;
   try {
@@ -97,7 +127,7 @@ export async function generate(options: GenerateOptions): Promise<string> {
       // Header rather than a query parameter, so the key cannot end up in a
       // proxy log or a browser history entry.
       headers: { "Content-Type": "application/json", "x-goog-api-key": options.apiKey },
-      signal: options.signal,
+      signal,
       body: JSON.stringify({
         contents: [{ role: "user", parts: [{ text: options.prompt }] }],
         generationConfig: {
@@ -109,6 +139,11 @@ export async function generate(options: GenerateOptions): Promise<string> {
       }),
     });
   } catch (cause) {
+    // The deadline fired, not the caller: report it as a timeout so the message
+    // says what actually happened rather than blaming the connection.
+    if (deadline.aborted) {
+      throw new GeminiError("timeout", FAILURE_MESSAGES.timeout);
+    }
     if (cause instanceof Error && cause.name === "AbortError") throw cause;
     throw new GeminiError("network", FAILURE_MESSAGES.network);
   }
