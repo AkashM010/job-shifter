@@ -1,7 +1,9 @@
 # Supabase setup — everything you have to do by hand
 
-Nine steps. Do them in this order: step 4 needs accounts from step 3, and step 6
-is the one that decides whether your friends can sign in at all.
+Ten steps. Do them in this order: step 4 needs accounts from step 3, step 6 is
+the one that decides whether your friends can sign in at all, and **step 10 is
+the one that stops you destroying real data while testing** — it is last only
+because it repeats the earlier steps against a second project.
 
 Everything here is manual on purpose. Creating the project and the accounts is
 your job, not the app's — there is deliberately no code path that can create an
@@ -12,6 +14,24 @@ sign-in, everything in the browser. That is intentional, so a checkout with no
 Supabase environment still starts and still explains itself.
 
 Budget about 30 minutes.
+
+## Doing this for the development project?
+
+Steps 1–9 are written for the **live** project. Step 10 sets up a second,
+development one, and it works by sending you back through some of these steps
+against the new project. Most are identical. These are not:
+
+| Step | For the dev project |
+|---|---|
+| **1** Create the project | Same, but name it `job-sifter-dev` |
+| **3** Accounts | Create **two**, so one account can be tested against the other |
+| **5b** Redirect URLs | **Different values** — localhost only, no Vercel. See 5b |
+| **7** Environment variables | `.env.local` **only**. Nothing goes to Vercel |
+| **8** Deploy | **Skip.** A dev project is never deployed |
+| **9** Test end to end | Read `http://localhost:3000` wherever it says the deployed URL |
+
+Everything else — the schema, the RLS proof, signup off, SMTP, the email
+template — is the same in both, word for word.
 
 ---
 
@@ -64,21 +84,46 @@ regardless. Only Postgres Type is permanent.
 
 ## 2 · Run the schema
 
-1. Open the file `job-sifter/supabase/migrations/0001_phase3.sql` **in your
-   editor**, select all of it, copy.
+**There are four files to run here, in order**, all in
+`job-sifter/supabase/migrations/`. For each one:
+
+1. Open it **in your editor**, select all of it, copy.
 2. Supabase → **SQL Editor** → **New query** → paste → **Run**.
+
+| Order | File | What it adds |
+|---|---|---|
+| 1 | `0001_phase3.sql` | The six core tables, RLS, grants, the new-account trigger |
+| 2 | `0003_job_scores.sql` | Fit scores, so a second device shows the same scores |
+| 3 | `0004_last_run.sql` | The last search itself, so a second device shows the same page |
+| 4 | `0005_search_lock.sql` | One search at a time per account, with a heartbeat |
+
+`0002_verify_rls.sql` is not in this list because it changes nothing — it is the
+security proof, and it gets its own step (4).
+
+> **Run all four.** `0003`–`0005` were added after this guide was first written,
+> and for a while the guide still only mentioned `0001` — so a project set up by
+> following it got the tables but none of the syncing or the lock. The symptom is
+> not an error: the app signs in, searches and scores perfectly well, and simply
+> never carries anything to a second device. Missing features are quieter than
+> broken ones.
+
+> **Numbering skips `0002` on purpose.** The files are numbered in the order they
+> were written, not the order they are run, and renaming them now would break
+> every reference to them elsewhere.
 
 > **Paste the file's CONTENTS, not its path.** Pasting the path gives
 > `ERROR: 42601: syntax error at or near "supabase"` — Postgres tried to run the
 > filename as SQL. Nothing executes when that happens, so there is nothing to
 > clean up: open the file, copy what is inside it, run again.
 >
-> The first line you paste should be
+> For `0001` the first line you paste should be
 > `-- Job Sifter — phase 3 schema (PRD §16)` and the last should be `end $$;`.
-> It is 226 lines.
+> It is 226 lines. Each of the others starts with its own `-- Job Sifter —`
+> comment.
 
-Six tables. **Each one has RLS enabled and its owner-only policy created in the
-same block as the table itself**, never in a pass at the end — a script that
+`0001` makes six tables; `0003`–`0005` add `job_scores`, `last_run` and
+`search_lock`. **Each one has RLS enabled and its owner-only policy created in
+the same block as the table itself**, never in a pass at the end — a script that
 fails halfway then leaves locked tables rather than open ones, and a table with
 RLS on but no policy denies everyone, so even that instant fails closed.
 
@@ -99,9 +144,11 @@ the script raises an exception on any failure. So silence means every assertion
 passed.
 
 If you see an error instead, stop. Do not continue with a half-applied schema —
-fix what it names and run the whole file again. It is safe to re-run.
+fix what it names and run the whole file again. All four are safe to re-run.
 
-**Then confirm it with rows you can actually see** — see step 4b.
+**Then confirm it with rows you can actually see** — see step 4b. That listing
+is how you catch a file you thought you ran and did not: it expects **nine**
+tables, so a short list names the one that is missing.
 
 ---
 
@@ -179,6 +226,10 @@ nowhere to put them, not because we remember not to.
 
 ## 5 · Turn public signup off, and set the URLs
 
+> **Doing this for the development project from step 10?** 5a is identical — do
+> it exactly as written. **5b is not**: a dev project is never deployed, so it
+> has no Vercel address. Its values are in the table at the end of 5b.
+
 ### 5a · Signup off
 
 These live on **two different screens**. Go to **Authentication → Sign In /
@@ -225,7 +276,10 @@ Signup being off does not close it. It must be off too.
 
 ### 5b · Redirect URLs
 
-**Authentication → URL Configuration**:
+**Authentication → URL Configuration.** What goes here depends on which project
+you are setting up, because only one of them is ever deployed.
+
+**For the LIVE project:**
 
 | Field | Value |
 |---|---|
@@ -236,6 +290,22 @@ Signup being off does not close it. It must be off too.
 
 Add all three. The third covers Vercel preview deploys, which get a new
 hostname per push.
+
+**For the DEVELOPMENT project (step 10) — these instead, not as well:**
+
+| Field | Value |
+|---|---|
+| **Site URL** | `http://localhost:3000` |
+| **Redirect URLs** | `http://localhost:3000/auth/callback` |
+
+One of each. No Vercel lines: the dev project is never deployed, so there is no
+Vercel address for it to allow, and adding one would only be a line nothing ever
+matches.
+
+> **Site URL is not decoration here.** The magic-link template in 6c builds its
+> link out of `{{ .SiteURL }}`. Leave a dev project pointing at the Vercel
+> address and its sign-in emails will send you to the live site, which is both
+> confusing and the opposite of the separation step 10 exists to create.
 
 > **Add localhost now or you will debug this later.** A magic link landing on a
 > URL not in this list is rejected, and what reaches the user reads as *"this
@@ -428,7 +498,14 @@ It should arrive within a minute.
 > it rather than assuming it.
 
 Put both in **Vercel → Settings → Environment Variables**, ticking **all three**
-environments, and in `job-sifter/.env.local` for local work.
+environments.
+
+> **Once you have done step 10, `.env.local` holds the DEVELOPMENT project and
+> nothing else.** The live credentials live only in the Vercel dashboard. That
+> way a checkout on your machine has no way to reach real data — not because
+> anybody remembers to be careful, but because it does not hold the keys. Until
+> step 10 exists, `.env.local` holds the live ones and every local run is
+> touching production.
 
 `NEXT_PUBLIC_` means both are visible in the browser. That is correct and safe:
 the publishable key grants nothing on its own, because every table denies access
@@ -444,6 +521,9 @@ until RLS matches a row to the signed-in user.
 ---
 
 ## 8 · Deploy
+
+> **Skip this for the development project.** It is never deployed — it exists so
+> `localhost` has somewhere harmless to point. Go straight to 10e.
 
 ```bash
 git add -A && git commit -m "Phase 3: accounts and server-side storage" && git push
@@ -482,6 +562,174 @@ from the Vercel dashboard.
 > so part of the handshake is held by the browser that requested the link.
 > Requesting on a laptop and opening on a phone will fail — ask for a fresh link
 > on the phone instead.
+
+---
+
+## 10 · A second project, for development
+
+**Do this one.** Everything above leaves `.env.local` pointing at the live
+project, so every local run — every test search, every sign-out, every
+experiment — lands on real data.
+
+That is not hypothetical. **A run of 129 scored postings was destroyed** by test
+searches made against the live project. An account holds exactly one last search
+and the scores belonging to it, so a second search overwrites the first, and
+there is **no point-in-time recovery on the free tier**. Nothing came back.
+
+The fix is not more care. It is a second database, and a machine that does not
+hold the keys to the first one.
+
+### What it costs
+
+Nothing. The free plan allows **two active projects per organisation** and you
+are using one. No card, no Docker, no new account.
+
+Two small caveats, neither serious:
+
+- A free project **pauses after a week of no use**. One click in the dashboard
+  wakes it. During active work it never happens.
+- Its built-in email is capped at **2 messages per hour** — so point it at the
+  same Gmail SMTP you set up in step 6 and the cap is irrelevant. Same app
+  password, same 500/day. One sender serving both projects is fine.
+
+### 10a · Create it
+
+Repeat **step 1** exactly, with the name `job-sifter-dev`:
+
+- Same region (**Mumbai**) — not for speed, but so a latency surprise in
+  development is a real one
+- Same three Security checkboxes
+- Same `Postgres (DEFAULT)` — still unchangeable afterwards
+
+### 10b · Build the schema
+
+Paste and run, **in this order**, from `job-sifter/supabase/migrations/`:
+
+`0001_phase3.sql` → `0002_verify_rls.sql` → `0003_job_scores.sql` →
+`0004_last_run.sql` → `0005_search_lock.sql`
+
+Then run `supabase/status.sql` and check **every row says PASS**.
+
+> **These five are known to apply cleanly in that order, from empty.** That was
+> not known before — on the live project they were pasted one at a time over
+> several days, so nothing proved the sequence worked as a sequence. It has
+> since been run start-to-finish against a throwaway Postgres, including the
+> RLS check and the lock functions. If something fails here, it is the project
+> settings, not the files.
+
+### 10c · Auth settings
+
+Same as steps 5 and 6, with two differences:
+
+| Setting | Value |
+|---|---|
+| Public signup | **OFF**, same as live |
+| SMTP | the **same** Gmail address and app password from step 6 |
+| Site URL | `http://localhost:3000` |
+| Redirect URLs | `http://localhost:3000/auth/callback` |
+| Magic link template | the **`{{ .TokenHash }}`** version from step 6c |
+
+⚠️ **The template matters.** Supabase's default uses `{{ .ConfirmationURL }}`,
+which returns the token in the part of the URL that is never sent to the server.
+Sign-in then fails with no error anywhere — you land back on the sign-in box and
+nothing explains why. Step 6c has the template to paste.
+
+Then create **two** users (step 3, **Auto Confirm User ON**) so you can test one
+account against the other.
+
+### 10d · Point your machine at it
+
+**What this step changes, in one sentence:** the app on `localhost:3000` starts
+using the dev project, and the deployed site carries on using the live one.
+
+`.env.local` is read **only** by the app running on your own machine. It is
+gitignored, never pushed, and Vercel never reads it — Vercel keeps its own copy
+of these settings in its dashboard. So editing this file cannot affect the
+deployed site.
+
+| Where you use the app | Database it uses | Settings come from |
+|---|---|---|
+| `localhost:3000` on your machine | **dev** | `job-sifter/.env.local` |
+| the deployed Vercel site | **live** | Vercel → Settings → Environment Variables |
+
+#### Get the two values
+
+In the **dev** project (check the project name at the top left says
+`job-sifter-dev`, not the live one):
+
+**Project Settings → API Keys**
+
+| Copy this field | It looks like | Paste into |
+|---|---|---|
+| **Project URL** | `https://abcdefghijklmnop.supabase.co` | `NEXT_PUBLIC_SUPABASE_URL` |
+| **Publishable key** | `sb_publishable_…` | `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
+
+> **Take the Publishable key, never the Secret key.** The Secret key
+> (`sb_secret_…`) is the renamed `service_role` and bypasses row level security
+> entirely. It has no use in this project and belongs nowhere in this file.
+
+#### Edit the file
+
+Open `job-sifter/.env.local`. Change **only** the two Supabase lines, and add
+the third. Leave every Adzuna line exactly as it is — they are unrelated to
+which database is in use, and the same job board account serves both.
+
+Afterwards the file reads like this:
+
+```ini
+# unchanged
+ADZUNA_APP_ID=<leave as is>
+ADZUNA_APP_KEY=<leave as is>
+
+# CHANGED — now the dev project
+NEXT_PUBLIC_SUPABASE_URL=https://<dev-project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_<the dev project's key>
+
+# NEW — draws the banner that names the database on screen
+NEXT_PUBLIC_DB_LABEL=development
+```
+
+No quotes around the values, no spaces around the `=`, and save the file.
+
+#### Before you overwrite
+
+Check **Vercel → Settings → Environment Variables** already holds the live
+`NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. If it does not,
+the deployed site breaks on its next build.
+
+The values themselves are not at risk — both are always visible in the live
+project's own **Project Settings → API Keys**, and neither is a secret. This
+check is about the deployed site continuing to work, not about losing anything.
+
+⚠️ **Never set `NEXT_PUBLIC_DB_LABEL` on Vercel.** Unset means no banner, and a
+missing banner makes you assume live and act carefully — the safe direction. A
+banner wrongly saying "development" on the real site would do exactly the
+opposite.
+
+#### What you will notice afterwards
+
+Running the app locally shows the **dev** database: empty, plus the two test
+users from 10c. Your real account and its saved jobs are untouched — they are
+reached through the deployed site from now on, not through `localhost`.
+
+That is the point. The machine you experiment on no longer holds the keys to
+real data, so a careless search there cannot reach it.
+
+### 10e · Check it took
+
+Restart the dev server, open `http://localhost:3000`, and you should see:
+
+- An **amber `DEVELOPMENT DATABASE` banner** above the heading, naming the
+  project ref
+- The footer reading `v3.1 · db <the-dev-ref> · Private tool…`
+
+The footer prints the ref on **every** build, live included. So even with no
+banner, which database you are on is always answerable by looking rather than by
+remembering — which is the whole point.
+
+**From here on:** local work is on `job-sifter-dev`, and the live project is
+reached only through the deployed site. If you ever need to test against live
+deliberately, do it in the deployed app, not by editing `.env.local`.
 
 ---
 

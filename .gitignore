@@ -45,3 +45,6 @@ next-env.d.ts
 
 # local secrets
 .env.local
+
+# Supabase CLI scratch (created by any npx supabase call)
+supabase/.temp

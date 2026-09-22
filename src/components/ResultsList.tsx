@@ -138,9 +138,18 @@ export default function ResultsList({
    *
    * A collapsed card is one row of identity and one row of badges, so twenty
    * of them fit where five open ones did. Show details opens the page; a card
-   * opened on its own stays open regardless.
+   * opened on its own stays open until this control is pressed again.
    */
   const [compact, setCompact] = useState(true);
+  /**
+   * Counts presses of the open/collapse control.
+   *
+   * Cards remember being opened or shut by hand and stop following `compact`,
+   * which is right until the reader presses the control that governs the whole
+   * page — at which point a card sitting out is a control visibly not working.
+   * The number moving on retires those remembered choices, and only then.
+   */
+  const [generation, setGeneration] = useState(0);
   const topRef = useRef<HTMLDivElement>(null);
 
   const pageCount = Math.max(1, Math.ceil(jobs.length / PER_PAGE));
@@ -173,7 +182,14 @@ export default function ResultsList({
           paged={paged}
           onGo={goTo}
           compact={compact}
-          onToggleCompact={collapsible ? () => setCompact((v) => !v) : undefined}
+          onToggleCompact={
+            collapsible
+              ? () => {
+                  setCompact((v) => !v);
+                  setGeneration((g) => g + 1);
+                }
+              : undefined
+          }
         />
       )}
 
@@ -185,6 +201,7 @@ export default function ResultsList({
           saved={Boolean(saved[job.id])}
           hidden={hidden.has(job.id)}
           compact={compact}
+          generation={generation}
           appliedAt={applied[job.id]?.at}
           onToggleSave={onToggleSave}
           onToggleApplied={onToggleApplied}

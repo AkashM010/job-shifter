@@ -83,11 +83,48 @@ export default function SignIn({ error }: { error: string | null }) {
           shouldCreateUser: false,
         },
       });
-      // A rate limit is worth saying out loud — it is the one failure a real
-      // user hits, and "check your email" would leave them waiting for nothing.
-      if (sendError && /rate|too many|seconds/i.test(sendError.message)) {
-        setFailure("That was a lot of links at once. Wait a minute and try again.");
-        return;
+      if (sendError) {
+        // A rate limit is worth saying out loud — it is the one failure a real
+        // user hits, and "check your email" would leave them waiting for nothing.
+        if (/rate|too many|seconds/i.test(sendError.message)) {
+          setFailure("That was a lot of links at once. Wait a minute and try again.");
+          return;
+        }
+
+        /**
+         * No account for that address.
+         *
+         * With signup off and `shouldCreateUser: false`, Supabase answers an
+         * unknown address with `otp_disabled` / "Signups not allowed for otp".
+         * This is the ONE error that must stay invisible: showing it would let
+         * a stranger discover who uses this tool, one address at a time. So it
+         * falls through to the same "check your email" screen a real send gets.
+         */
+        const noAccount =
+          sendError.code === "otp_disabled" ||
+          /signups? not allowed|user not found/i.test(sendError.message);
+
+        if (!noAccount) {
+          /**
+           * EVERYTHING ELSE IS A REAL FAULT AND MUST BE SEEN.
+           *
+           * This branch did not exist. Every error that was not a rate limit
+           * fell through to `setSent(true)`, so a refused send — bad SMTP
+           * credentials, a provider outage, a project misconfiguration —
+           * rendered as "a sign-in link is on its way" and the person waited
+           * for an email that was never sent. It cost an evening of looking in
+           * the wrong places, because the app was reporting success.
+           *
+           * The console line matters as much as the message: the message has
+           * to stay vague enough not to leak, so the detail has to go
+           * somewhere a person debugging can find it.
+           */
+          console.error("[sign-in] Supabase refused to send the link:", sendError);
+          setFailure(
+            "Something went wrong sending the link, and it was not your address. Try again in a moment — if it keeps happening the sign-in email is misconfigured, and the browser console has the reason.",
+          );
+          return;
+        }
       }
       setSent(true);
     } catch {

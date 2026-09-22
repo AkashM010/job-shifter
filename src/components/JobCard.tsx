@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { cardOpen, type CardChoice } from "@/lib/expand";
 import { country } from "@/lib/countries";
 import { DEGREE_LABELS, DEGREE_NOTES, type DegreeVerdict } from "@/lib/degree";
 import type { ScreenResult } from "@/lib/gemini/screen";
@@ -23,6 +24,15 @@ interface Props {
   hidden?: boolean;
   /** Collapsed to a scannable line. Long lists default to this. */
   compact?: boolean;
+  /**
+   * Bumped every time the reader presses the list-wide open/collapse control.
+   *
+   * A card that has been opened or shut by hand ignores `compact` from then on,
+   * which is right for incidental re-renders and wrong for an explicit press of
+   * the control that claims to govern the whole page. Comparing against this
+   * number retires the per-card choice at exactly that moment and no other.
+   */
+  generation?: number;
   /** When this job was applied to, if it was. */
   appliedAt?: number;
   onToggleApplied: (job: Job) => void;
@@ -112,6 +122,7 @@ export default function JobCard({
   saved,
   hidden = false,
   compact = false,
+  generation = 0,
   appliedAt,
   onToggleSave,
   onToggleApplied,
@@ -122,10 +133,22 @@ export default function JobCard({
    *
    * null means "follow the list" — long lists start collapsed, short ones open.
    * A choice made on one card sticks, so opening one interesting row does not
-   * expand the whole page and does not get undone by the density toggle.
+   * expand the whole page.
+   *
+   * IT STICKS UNTIL THE LIST-WIDE CONTROL IS PRESSED, AND NOT BEYOND.
+   *   It used to stick forever. Open a card by hand, shut it again, then press
+   *   "Show details": that one card stayed shut while every other card opened,
+   *   and nothing on screen explained why. The reader had no way back to it
+   *   except pressing its own button again — assuming they noticed.
+   *
+   *   Storing which generation the choice was made under fixes that without an
+   *   effect and without remounting: a press of the list control moves the
+   *   number on, the stale choice stops matching, and the card follows the list
+   *   again. Pressing the card's own button then re-establishes it under the
+   *   new number.
    */
-  const [override, setOverride] = useState<boolean | null>(null);
-  const open = override ?? !compact;
+  const [override, setOverride] = useState<CardChoice | null>(null);
+  const open = cardOpen(override, generation, compact);
   const salary = formatSalary(job);
   // The model read the same 500 characters, but read them properly. Its verdict
   // wins where it committed to one; "not_stated" falls back to the pattern
@@ -255,7 +278,7 @@ export default function JobCard({
         {expandable && (
           <button
             type="button"
-            onClick={() => setOverride(!open)}
+            onClick={() => setOverride({ gen: generation, open: !open })}
             aria-expanded={open}
             className="btn hover:border-accent hover:text-accent"
           >

@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { APP_VERSION } from "@/lib/version";
 import JobSifter from "@/components/JobSifter";
 import SignIn from "@/components/auth/SignIn";
-import { supabaseConfigured } from "@/lib/supabase/config";
+import DbBanner from "@/components/DbBanner";
+import { projectRef, supabaseConfigured } from "@/lib/supabase/config";
 import { currentUser } from "@/lib/supabase/server";
 
 /**
@@ -42,6 +43,8 @@ export default async function Home({
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+      <DbBanner />
+
       <header className="mb-6">
         <h1 className="text-2xl font-semibold tracking-tight">Job Sifter</h1>
         <p className="mt-1.5 text-sm leading-relaxed text-muted">
@@ -72,7 +75,13 @@ export default async function Home({
           employer&rsquo;s. Always open the original posting before applying.
         </p>
         <p className="mt-1.5">
-          <span className="text-muted">{APP_VERSION}</span> &middot; Private tool, not a public
+          <span className="text-muted">{APP_VERSION}</span>
+          {/*
+            Which database this is, on every build including the live one, so
+            the question is always answerable by looking. The ref is not a
+            secret — it is the host this browser already sends every query to.
+          */}
+          {projectRef() && <> &middot; db {projectRef()}</>} &middot; Private tool, not a public
           service. Your profile, contact details, key, searches and
           history all stay in this browser &mdash; there is no server route that accepts any of them.
         </p>

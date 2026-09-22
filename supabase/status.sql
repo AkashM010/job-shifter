@@ -19,7 +19,12 @@ with expected(name) as (
          ('applied_jobs'), ('hidden_jobs'), ('seen_jobs'),
          -- Added by 0003 and 0004: fit scores and the last search, both of
          -- which follow the account so a second device shows the same page.
-         ('job_scores'), ('last_run')
+         ('job_scores'), ('last_run'),
+         -- Added by 0005. It holds no personal data — a device id and a phase —
+         -- but it is still one account's row, and a table left off this list is
+         -- a table nobody is checking. 0005 asserts its own RLS on the way in;
+         -- this is the standing check that it stayed that way.
+         ('search_lock')
 ),
 tables as (
   select

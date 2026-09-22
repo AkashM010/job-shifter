@@ -416,13 +416,13 @@ never sends the value back to a page, only whether one exists.
 npm test --prefix job-sifter
 ```
 
-122 tests over the parts that decide whether this works and whether it is honest: the cheap
+130 tests over the parts that decide whether this works and whether it is honest: the cheap
 filters, the Adzuna field mapping, merging the same posting found under several titles, the
 degree read, PDF column detection, contact stripping and the leak guard, profile extraction,
-the Gemini failure handling, whether stored fit scores still match your profile, and how a
-restored search is dated, and — the phase 3 one that matters — that no contact detail survives
-the boundary between this browser and your account. All run against stubs: no credentials, no
-API calls, no database.
+the Gemini failure handling, whether stored fit scores still match your profile, how a
+restored search is dated, the countdown shown while Google is slow, and — the phase 3 one
+that matters — that no contact detail survives the boundary between this browser and your
+account. All run against stubs: no credentials, no API calls, no database.
 
 ## Not in this build
 
