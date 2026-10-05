@@ -51,10 +51,10 @@ export default function ScreeningStatus({
     const slow = (progress?.secondsPerJob ?? 0) > SLOW_SECONDS_PER_JOB;
 
     return (
-      <div className="rounded-xl border border-border bg-surface px-4 py-3">
+      <div className="aside">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-sm leading-relaxed text-muted">
+            <p className="text-sm leading-relaxed text-ink-2">
               {progress?.waitingSeconds
                 ? `Going a bit quick for the free tier. Pausing ${progress.waitingSeconds}s, then continuing.`
                 : progress?.retrying
@@ -73,15 +73,15 @@ export default function ScreeningStatus({
           <button
             type="button"
             onClick={onCancel}
-            className="text-sm text-muted underline underline-offset-2 hover:text-text"
+            className="text-sm text-ink-2 underline underline-offset-2 hover:text-ink"
             title="Everything scored so far is kept — the rest simply stay unscored."
           >
             Stop
           </button>
         </div>
-        <div className="mt-2 h-1 overflow-hidden rounded bg-surface-2">
+        <div className="mt-2 h-1 overflow-hidden rounded bg-paper-2">
           <div
-            className="h-full bg-accent transition-[width] duration-300"
+            className="h-full bg-ink transition-[width] duration-300"
             style={{ width: `${percent}%` }}
           />
         </div>
@@ -96,29 +96,29 @@ export default function ScreeningStatus({
 
   const tone =
     outcome.stopReason === "quota_exhausted"
-      ? "border-warn bg-warn-soft"
-      : "border-border bg-surface";
+      ? "border-warn bg-paper-2"
+      : "border-rule bg-sheet";
 
   return (
     <div className={`rounded-xl border px-4 py-3 ${tone}`}>
-      <p className="text-sm text-muted">
+      <p className="text-sm text-ink-2">
         {outcome.stopReason === "cancelled" && (
           <>Stopped early. {plural(results.size, "posting")} scored before you did.</>
         )}
         {outcome.stopReason === "finished" && (
           <>
-            <strong className="text-text">{plural(results.size, "posting")} scored</strong> against
+            <strong className="text-ink">{plural(results.size, "posting")} scored</strong> against
             your resume, ranked by fit.
           </>
         )}
         {outcome.stopReason === "quota_exhausted" && (
           <>
-            <strong className="text-text">{outcome.message}</strong>
+            <strong className="text-ink">{outcome.message}</strong>
           </>
         )}
       </p>
 
-      <div className="mt-1.5 space-y-1 text-xs leading-relaxed text-faint">
+      <div className="mt-1.5 space-y-1 text-xs leading-relaxed text-ink-3">
         {skippedForText > 0 && (
           <p>
             {plural(skippedForText, "posting")} skipped without spending a request: too little text
@@ -141,7 +141,7 @@ export default function ScreeningStatus({
             href={GEMINI.studioUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="underline underline-offset-2 hover:text-muted"
+            className="underline underline-offset-2 hover:text-ink-2"
           >
             Check your live quota in AI Studio
           </a>{" "}

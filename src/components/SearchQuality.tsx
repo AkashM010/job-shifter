@@ -35,10 +35,10 @@ const ORDER: DegreeVerdict[] = [
 const TONE: Record<DegreeVerdict, string> = {
   not_required: "text-good",
   equivalent: "text-good",
-  unmentioned: "text-muted",
+  unmentioned: "text-ink-2",
   unclear: "text-warn",
   preferred: "text-warn",
-  required: "text-bad",
+  required: "text-red",
 };
 
 /** Below this a posting is a teaser, not a description. Adzuna caps at 500. */
@@ -65,22 +65,22 @@ export default function SearchQuality({ jobs, rejected, form, response }: Props)
   const filterNotes = describeFilters(jobs, rejected, form);
 
   return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-3">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-faint">
+    <div className="aside">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-3">
         Degree requirement across {plural(jobs.length, "posting")}
       </h3>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
         {present.map((verdict) => (
           <li key={verdict} className="text-sm">
             <span className={`font-semibold ${TONE[verdict]}`}>{counts.get(verdict)}</span>{" "}
-            <span className="text-muted">{DEGREE_SHORT[verdict]}</span>
+            <span className="text-ink-2">{DEGREE_SHORT[verdict]}</span>
           </li>
         ))}
       </ul>
 
       {response.perTitle.length > 1 && <MergeReport response={response} rejected={rejected} />}
 
-      <div className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-faint">
+      <div className="mt-2.5 space-y-1.5 text-xs leading-relaxed text-ink-3">
         {averageChars < SNIPPET_THRESHOLD ? (
           <p>
             <strong className="text-warn">The text runs out before the requirements do.</strong>{" "}
@@ -135,19 +135,19 @@ function MergeReport({
   const failed = response.perTitle.filter((t) => t.error);
 
   return (
-    <div className="mt-2.5 rounded-lg bg-surface-2 px-3 py-2">
-      <p className="text-xs font-semibold uppercase tracking-wide text-faint">
+    <div className="mt-2.5 rounded-lg bg-paper-2 px-3 py-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-ink-3">
         {plural(response.perTitle.length, "title")} searched
       </p>
       <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs">
         {response.perTitle.map((t) => (
-          <li key={t.title} className={t.error ? "text-bad" : "text-muted"}>
+          <li key={t.title} className={t.error ? "text-red" : "text-ink-2"}>
             <span className="font-medium">{t.title}</span>{" "}
             {t.error ? "failed" : `${t.fetched}`}
           </li>
         ))}
       </ul>
-      <div className="mt-1.5 space-y-1 text-xs leading-relaxed text-faint">
+      <div className="mt-1.5 space-y-1 text-xs leading-relaxed text-ink-3">
         {response.mergedExact > 0 && (
           <p>
             {plural(response.mergedExact, "posting")} came back under more than one title and{" "}
@@ -164,7 +164,7 @@ function MergeReport({
           </p>
         )}
         {failed.length > 0 && (
-          <p className="text-bad">
+          <p className="text-red">
             {failed.map((t) => t.title).join(", ")} failed, so these results are incomplete.
           </p>
         )}

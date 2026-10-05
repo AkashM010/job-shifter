@@ -47,25 +47,25 @@ export default function RejectedPile({ rejected, onShowSeen, onUnhide }: Props) 
   const seenCut = grouped.find(([reason]) => reason === "already_seen")?.[1].length ?? 0;
 
   return (
-    <details className="group rounded-xl border border-border bg-surface-2">
-      <summary className="cursor-pointer list-none px-4 py-3 text-sm text-muted marker:content-['']">
-        <span className="mr-1.5 inline-block text-faint transition-transform group-open:rotate-90">
+    <details className="group rounded-xl border border-rule bg-paper-2">
+      <summary className="cursor-pointer list-none px-4 py-3 text-sm text-ink-2 marker:content-['']">
+        <span className="mr-1.5 inline-block text-ink-3 transition-transform group-open:rotate-90">
           &#9656;
         </span>
-        <strong className="font-semibold text-text">
+        <strong className="font-semibold text-ink">
           {plural(rejected.length, "job")} filtered out
         </strong>
         : {summary}
       </summary>
 
-      <div className="border-t border-border px-4 pb-4 pt-3">
+      <div className="border-t border-rule px-4 pb-4 pt-3">
         {seenCut > 0 && onShowSeen && (
-          <p className="mb-3 rounded-lg bg-surface px-3 py-2 text-sm text-muted">
+          <p className="mb-3 rounded-lg bg-sheet px-3 py-2 text-sm text-ink-2">
             {plural(seenCut, "job")} came up in an earlier search.{" "}
             <button
               type="button"
               onClick={onShowSeen}
-              className="font-medium text-accent underline underline-offset-2"
+              className="font-medium text-ink underline underline-offset-2"
             >
               Show them anyway
             </button>
@@ -75,7 +75,7 @@ export default function RejectedPile({ rejected, onShowSeen, onUnhide }: Props) 
         <div className="space-y-4">
           {grouped.map(([reason, items]) => (
             <section key={reason}>
-              <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-faint">
+              <h4 className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-3">
                 {plural(items.length, "job")} &mdash; {REJECT_LABELS[reason]}
               </h4>
               <ul className="space-y-1">
@@ -85,11 +85,11 @@ export default function RejectedPile({ rejected, onShowSeen, onUnhide }: Props) 
                       href={job.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-muted underline-offset-2 hover:text-text hover:underline"
+                      className="text-ink-2 underline-offset-2 hover:text-ink hover:underline"
                     >
                       {job.title}
                     </a>
-                    <span className="text-faint">
+                    <span className="text-ink-3">
                       {" "}
                       &middot; {job.company} &middot; {country(job.country).name}
                       {detail ? ` — ${detail}` : ""}
@@ -100,7 +100,7 @@ export default function RejectedPile({ rejected, onShowSeen, onUnhide }: Props) 
                         <button
                           type="button"
                           onClick={() => onUnhide(job.id)}
-                          className="font-medium text-accent underline underline-offset-2"
+                          className="font-medium text-ink underline underline-offset-2"
                         >
                           Unhide
                         </button>
@@ -110,7 +110,7 @@ export default function RejectedPile({ rejected, onShowSeen, onUnhide }: Props) 
                 ))}
               </ul>
               {items.length > MAX_SHOWN && (
-                <p className="mt-1 text-xs text-faint">
+                <p className="mt-1 text-xs text-ink-3">
                   and {(items.length - MAX_SHOWN).toLocaleString()} more
                 </p>
               )}

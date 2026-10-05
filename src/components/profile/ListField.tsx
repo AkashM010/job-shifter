@@ -45,13 +45,13 @@ export default function ListField({
           {values.map((value, index) => (
             <li
               key={`${value}-${index}`}
-              className="flex items-center gap-1.5 rounded-full border border-border-strong bg-surface-2 py-1 pl-3 pr-1.5 text-sm"
+              className="flex items-center gap-1.5 rounded-full border border-rule-strong bg-paper-2 py-1 pl-3 pr-1.5 text-sm"
             >
               {value}
               <button
                 type="button"
                 onClick={() => onChange(values.filter((_, i) => i !== index))}
-                className="rounded-full px-1 text-faint hover:text-bad"
+                className="rounded-full px-1 text-ink-3 hover:text-red"
                 aria-label={`Remove ${value}`}
               >
                 &times;
@@ -80,12 +80,12 @@ export default function ListField({
           type="button"
           onClick={add}
           disabled={!draft.trim()}
-          className="shrink-0 rounded-lg border border-border-strong px-3 py-1.5 text-sm text-muted transition-colors hover:border-accent hover:text-accent disabled:opacity-40"
+          className="shrink-0 rounded-lg border border-rule-strong px-3 py-1.5 text-sm text-ink-2 transition-colors hover:text-ink disabled:opacity-40"
         >
           Add
         </button>
       </div>
-      {hint && <p className="mt-1.5 text-xs text-faint">{hint}</p>}
+      {hint && <p className="mt-1.5 text-xs text-ink-3">{hint}</p>}
     </div>
   );
 }

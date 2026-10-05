@@ -4,7 +4,7 @@ import JobSifter from "@/components/JobSifter";
 import SignIn from "@/components/auth/SignIn";
 import DbBanner from "@/components/DbBanner";
 import { projectRef, supabaseConfigured } from "@/lib/supabase/config";
-import { currentUser } from "@/lib/supabase/server";
+import { identify, UNREACHABLE_MESSAGE } from "@/lib/supabase/server";
 
 /**
  * Who is signed in is decided here, per request.
@@ -39,51 +39,82 @@ export default async function Home({
   const code = typeof params.code === "string" ? params.code : null;
   if (code) redirect(`/auth/callback?code=${encodeURIComponent(code)}`);
 
-  const user = configured ? await currentUser() : null;
+  const who = configured ? await identify() : ({ state: "signed-out" } as const);
+  const user = who.state === "signed-in" ? who.user : null;
+
+  /**
+   * The account server did not answer in time.
+   *
+   * Surfaced rather than swallowed, because the alternative is a sign-in box
+   * shown to somebody who is already signed in, with no hint that the app
+   * simply could not check. Their own error takes precedence if they have one.
+   */
+  const notice = who.state === "unreachable" ? (authError ?? UNREACHABLE_MESSAGE) : authError;
+
+  /** The Supabase project this build talks to. Not a secret — it is the host
+   *  every query from this browser already goes to. */
+  const ref = projectRef();
+
+  /**
+   * The edition line: where this paper is published from and when.
+   * Every masthead carries one, and here it is genuinely useful — it names the
+   * database this build talks to, so the question is answerable by looking.
+   */
+  const edition = [ref, "Private edition"].filter(Boolean).join(" · ");
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+    <div className="mx-auto w-full max-w-3xl px-5 py-10 sm:px-8 sm:py-14">
       <DbBanner />
 
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Job Sifter</h1>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          Upload your resume and the app works out which job titles suit you, then searches and
-          ranks jobs by how well each one fits. Your name, email and phone number never leave
-          this browser.
-        </p>
+      {/*
+        THE MASTHEAD.
+        A newspaper states its name once, large, in serif, over a heavy rule —
+        and then gets out of the way. The old header spent three sans-serif
+        lines explaining the product above the fold on every single visit.
+      */}
+      <header className="rule-heavy flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-3">
+        <h1 className="hed hed-xl">Job Sifter</h1>
+        <p className="kicker pb-1.5">{edition}</p>
       </header>
 
-      {configured && !user ? (
-        <SignIn error={authError} />
-      ) : (
-        <JobSifter email={user?.email ?? null} accountsOn={configured} />
-      )}
+      {/* The standfirst: one italic serif sentence, the way a feature opens. */}
+      <p className="standfirst mt-5">
+        Upload a resume and it works out which titles suit you, searches for them, and ranks what
+        comes back by how well each one actually fits.
+      </p>
+      <p className="body-note mt-3">
+        Your name, email and phone number never leave this browser.
+      </p>
 
-      <footer className="mt-10 border-t border-border pt-5 text-xs leading-relaxed text-faint">
-        <p>
+      <div className="mt-10">
+        {configured && !user ? (
+          <SignIn error={notice} />
+        ) : (
+          <JobSifter email={user?.email ?? null} accountsOn={configured} />
+        )}
+      </div>
+
+      {/* The colophon. Set small, under a rule, like the box at the foot of
+          a print edition that says who set the type. */}
+      <footer className="mt-20 border-t border-rule-strong pt-6">
+        <p className="kicker">Colophon</p>
+        <p className="body-note mt-3">
+          <span className="font-medium text-ink-2">{APP_VERSION}</span> &middot; Private tool, not
+          a public service. Your profile, contact details, key, searches and history all stay in
+          this browser &mdash; there is no server route that accepts any of them.
+        </p>
+        <p className="body-note mt-2">
           Job listings from{" "}
           <a
             href="https://www.adzuna.com/"
             target="_blank"
             rel="noopener noreferrer"
-            className="underline underline-offset-2 hover:text-muted"
+            className="text-ink-2 underline decoration-rule-strong underline-offset-[3px] transition-colors hover:text-red"
           >
             Adzuna
           </a>
           . Salary figures marked <em>estimated</em> are Adzuna&rsquo;s prediction, not the
           employer&rsquo;s. Always open the original posting before applying.
-        </p>
-        <p className="mt-1.5">
-          <span className="text-muted">{APP_VERSION}</span>
-          {/*
-            Which database this is, on every build including the live one, so
-            the question is always answerable by looking. The ref is not a
-            secret — it is the host this browser already sends every query to.
-          */}
-          {projectRef() && <> &middot; db {projectRef()}</>} &middot; Private tool, not a public
-          service. Your profile, contact details, key, searches and
-          history all stay in this browser &mdash; there is no server route that accepts any of them.
         </p>
       </footer>
     </div>

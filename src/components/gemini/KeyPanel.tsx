@@ -48,16 +48,16 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
   /* ---------- connected ---------- */
   if (geminiKey && !open) {
     return (
-      <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
+      <section className="">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold">
+            <h2 className="hed hed-lg">
               Your Google AI key{" "}
-              <span className="ml-1 rounded bg-good-soft px-1.5 py-0.5 text-xs font-medium text-good">
+              <span className="ml-1 rounded bg-paper-2 px-1.5 py-0.5 text-xs font-medium text-good">
                 Connected
               </span>
             </h2>
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 text-sm text-ink-2">
               Screening with <span className="font-mono text-xs">{geminiModel}</span> &middot;{" "}
               {geminiRequestsToday} request{geminiRequestsToday === 1 ? "" : "s"} from this browser
               today.{" "}
@@ -65,13 +65,13 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
                 href={GEMINI.studioUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="underline underline-offset-2 hover:text-text"
+                className="underline underline-offset-2 hover:text-ink"
               >
                 Check your live quota
               </a>
               .
             </p>
-            <p className="mt-1 text-xs leading-relaxed text-faint">
+            <p className="mt-1 text-xs leading-relaxed text-ink-3">
               Saved on this device only. Signing in on your phone will ask for it once there too.
             </p>
           </div>
@@ -79,7 +79,7 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
             <button
               type="button"
               onClick={() => setOpen(true)}
-              className="btn hover:border-accent hover:text-accent"
+              className="btn hover:text-ink"
             >
               Replace
             </button>
@@ -89,7 +89,7 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
                 clearGeminiKey();
                 setMessage(null);
               }}
-              className="btn hover:border-bad hover:text-bad"
+              className="btn hover:text-red"
             >
               Disconnect
             </button>
@@ -106,11 +106,11 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
      it gets a welcome and a paste box rather than the three-step walkthrough
      of a tool this person has already used. */
   return (
-    <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-      <h2 className="text-base font-semibold">
+    <section className="">
+      <h2 className="hed hed-lg">
         {returning ? "Welcome back" : "Connect your Google AI key"}
       </h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
         {returning ? (
           <>
             Your profile is here &mdash; paste your Google AI key to start searching. Keys are
@@ -126,27 +126,27 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
         )}
       </p>
 
-      <ol className={`space-y-2 text-sm leading-relaxed text-muted ${returning ? "hidden" : "mt-4"}`}>
+      <ol className={`space-y-2 text-sm leading-relaxed text-ink-2 ${returning ? "hidden" : "mt-4"}`}>
         <li>
-          <strong className="text-text">1.</strong> Open{" "}
+          <strong className="text-ink">1.</strong> Open{" "}
           <a
             href={GEMINI.studioUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="font-medium text-accent underline underline-offset-2"
+            className="font-medium text-ink underline underline-offset-2"
           >
             Google AI Studio
           </a>{" "}
           and sign in with a Google account.
         </li>
         <li>
-          <strong className="text-text">2.</strong> Press{" "}
-          <span className="font-medium text-text">Create API key</span>, then copy the key it
+          <strong className="text-ink">2.</strong> Press{" "}
+          <span className="font-medium text-ink">Create API key</span>, then copy the key it
           shows you.
         </li>
         <li>
-          <strong className="text-text">3.</strong> Paste it below and press{" "}
-          <span className="font-medium text-text">Test key</span>.
+          <strong className="text-ink">3.</strong> Paste it below and press{" "}
+          <span className="font-medium text-ink">Test key</span>.
         </li>
       </ol>
 
@@ -171,7 +171,7 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
           type="button"
           disabled={busy || !draft.trim()}
           onClick={() => void runTest()}
-          className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-45"
+          className="btn btn-ink btn-lg"
         >
           {busy ? "Checking..." : "Test key"}
         </button>
@@ -183,7 +183,7 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
               setDraft("");
               setMessage(null);
             }}
-            className="btn btn-lg hover:border-accent hover:text-accent"
+            className="btn btn-lg hover:text-ink"
           >
             Cancel
           </button>
@@ -197,14 +197,14 @@ export default function KeyPanel({ returning = false }: { returning?: boolean })
       {message && (
         <p
           className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-            message.ok ? "bg-good-soft text-good" : "bg-bad-soft text-bad"
+            message.ok ? "bg-paper-2 text-good" : "bg-red-soft text-red"
           }`}
         >
           {message.text}
         </p>
       )}
 
-      <p className="mt-3 text-xs leading-relaxed text-faint">
+      <p className="mt-3 text-xs leading-relaxed text-ink-3">
         Your key is saved on this device only &mdash; that is why we never see it, and why it is
         never sent to our server. If you open Job Sifter on your phone, you will paste it there
         once too. Clearing your browser data means pasting it again. The test makes one real call

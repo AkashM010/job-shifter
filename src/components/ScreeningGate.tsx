@@ -46,8 +46,8 @@ export default function ScreeningGate({
   const subset = estimateScreening(clamped);
 
   return (
-    <div className="rounded-xl border border-warn bg-warn-soft p-4">
-      <p className="text-sm font-medium text-text">
+    <div className="aside aside-red">
+      <p className="text-sm font-medium text-ink">
         {alreadyScored > 0 ? (
           <>
             {plural(count, "posting")} still unscored, after the {alreadyScored} you have already
@@ -62,7 +62,7 @@ export default function ScreeningGate({
           </>
         )}
       </p>
-      <p className="mt-1 text-sm leading-relaxed text-muted">
+      <p className="mt-1 text-sm leading-relaxed text-ink-2">
         Google&rsquo;s free tier allows about 15 requests a minute, so this is a waiting time we
         cannot shorten &mdash; only choose. You can score more afterwards.
       </p>
@@ -71,7 +71,7 @@ export default function ScreeningGate({
         <button
           type="button"
           onClick={() => onScoreSome(clamped)}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-hover"
+          className="btn btn-ink"
         >
           Score the newest
           <span className="mx-1.5 opacity-75">{clamped}</span>
@@ -88,23 +88,23 @@ export default function ScreeningGate({
         <button
           type="button"
           onClick={onScoreAll}
-          className="btn btn-lg hover:border-accent hover:text-accent"
+          className="btn btn-lg hover:text-ink"
         >
           Score the remaining {count}
-          <span className="ml-1.5 text-faint">~{all.minutes} min</span>
+          <span className="ml-1.5 text-ink-3">~{all.minutes} min</span>
         </button>
         <button
           type="button"
           onClick={onSkip}
-          className="btn btn-lg hover:border-accent hover:text-accent"
+          className="btn btn-lg hover:text-ink"
         >
           Don&rsquo;t score &mdash; just show the list
         </button>
       </div>
 
-      <div className="mt-2.5 space-y-1 text-xs leading-relaxed text-faint">
+      <div className="mt-2.5 space-y-1 text-xs leading-relaxed text-ink-3">
         <p>
-          <strong className="text-muted">&ldquo;Newest&rdquo; means most recently posted</strong>{" "}
+          <strong className="text-ink-2">&ldquo;Newest&rdquo; means most recently posted</strong>{" "}
           &mdash; the list is ordered by date until it is scored. So this is the freshest{" "}
           {clamped}, not the best {clamped}: nothing knows which are the best until they have been
           read. A strong match posted three weeks ago would sit outside it.

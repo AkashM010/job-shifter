@@ -57,16 +57,16 @@ function Toolbar({
 }: ToolbarProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-sm text-muted">
+      <p className="text-sm text-ink-2">
         {paged ? (
           <>
-            Showing <strong className="text-text">{start + 1}</strong>&ndash;
-            <strong className="text-text">{Math.min(start + PER_PAGE, total)}</strong> of{" "}
+            Showing <strong className="text-ink">{start + 1}</strong>&ndash;
+            <strong className="text-ink">{Math.min(start + PER_PAGE, total)}</strong> of{" "}
             {total.toLocaleString()}
           </>
         ) : (
           <>
-            <strong className="text-text">{total.toLocaleString()}</strong> shown
+            <strong className="text-ink">{total.toLocaleString()}</strong> shown
           </>
         )}
       </p>
@@ -75,7 +75,7 @@ function Toolbar({
           <button
             type="button"
             onClick={onToggleCompact}
-            className="btn hover:border-accent hover:text-accent"
+            className="btn hover:text-ink"
           >
             {compact ? "Show details" : "Compact"}
           </button>
@@ -87,11 +87,11 @@ function Toolbar({
               onClick={() => onGo(current - 1)}
               disabled={current === 0}
               aria-label="Previous page"
-              className="btn hover:border-accent hover:text-accent"
+              className="btn hover:text-ink"
             >
               &larr; Previous
             </button>
-            <span className="text-sm text-faint">
+            <span className="text-sm text-ink-3">
               {current + 1} / {pageCount}
             </span>
             <button
@@ -99,7 +99,7 @@ function Toolbar({
               onClick={() => onGo(current + 1)}
               disabled={current >= pageCount - 1}
               aria-label="Next page"
-              className="btn hover:border-accent hover:text-accent"
+              className="btn hover:text-ink"
             >
               Next &rarr;
             </button>

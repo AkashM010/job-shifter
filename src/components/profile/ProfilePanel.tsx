@@ -99,19 +99,19 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
   /* ---------- nothing yet ---------- */
   if (!profile) {
     return (
-      <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-        <h2 className="text-base font-semibold">Your profile</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">
+      <section className="">
+        <h2 className="hed hed-lg">Your profile</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
           Drop in your resume and we&rsquo;ll work out which job titles suit you, then search for
           them. The file is read here on your device and never uploaded &mdash; your name, email
           and phone number are removed before anything is sent.
         </p>
         {accountsOn && (
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            <strong className="text-text">What is saved to your account:</strong> the resume text
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
+            <strong className="text-ink">What is saved to your account:</strong> the resume text
             with your contact block already removed, so a second device does not need the file
             again and per-job tailoring has something to work from later.{" "}
-            <strong className="text-text">What is not:</strong> your name, email, phone and
+            <strong className="text-ink">What is not:</strong> your name, email, phone and
             address, which stay on this device and are never sent to our server.
           </p>
         )}
@@ -132,16 +132,16 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
             type="button"
             disabled={busy}
             onClick={() => inputRef.current?.click()}
-            className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-45"
+            className="btn btn-ink btn-lg"
           >
             {busy ? "Reading your resume..." : "Upload a resume"}
           </button>
-          <span className="text-xs text-faint">PDF or .docx, up to 10 MB</span>
+          <span className="text-xs text-ink-3">PDF or .docx, up to 10 MB</span>
 
           <button
             type="button"
             onClick={startManually}
-            className="btn btn-lg hover:border-accent hover:text-accent"
+            className="btn btn-lg hover:text-ink"
           >
             Or type it in yourself
           </button>
@@ -154,7 +154,7 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
           />
         )}
 
-        {error && <p className="mt-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{error}</p>}
+        {error && <p className="mt-3 rounded-lg bg-red-soft px-3 py-2 text-sm text-red">{error}</p>}
       </section>
     );
   }
@@ -165,18 +165,18 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
     save({ ...profile, [key]: value });
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
+    <section className="">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold">Your profile</h2>
-          <p className="mt-1 text-sm text-muted">
+          <h2 className="hed hed-lg">Your profile</h2>
+          <p className="mt-1 text-sm text-ink-2">
             {profile.jobTitles.length > 0
               ? `${profile.jobTitles.length} job title${profile.jobTitles.length === 1 ? "" : "s"} to search for`
               : "No job titles yet"}
             {profile.seniority && ` · ${profile.seniority}`}
             {profile.yearsExperience > 0 && ` · ${profile.yearsExperience} years`}
             {profile.source === "ai" && (
-              <span className="ml-1.5 rounded bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
+              <span className="ml-1.5 rounded bg-paper-2 px-1.5 py-0.5 text-xs font-medium text-ink">
                 Suggested by AI &mdash; edit anything
               </span>
             )}
@@ -186,7 +186,7 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
           <button
             type="button"
             onClick={() => setOpen((v) => !v)}
-            className="btn hover:border-accent hover:text-accent"
+            className="btn hover:text-ink"
           >
             {open ? "Hide" : "Edit"}
           </button>
@@ -197,25 +197,25 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
               setOpen(false);
               setError(null);
             }}
-            className="rounded-lg px-3 py-1.5 text-sm text-faint hover:text-bad"
+            className="btn btn-bare hover:text-red"
           >
             Remove
           </button>
         </div>
       </div>
 
-      {error && <p className="mt-3 rounded-lg bg-warn-soft px-3 py-2 text-sm text-warn">{error}</p>}
+      {error && <p className="mt-3 rounded-lg bg-paper-2 px-3 py-2 text-sm text-warn">{error}</p>}
 
       {masked.leaks.length > 0 && (
-        <p className="mt-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">
+        <p className="mt-3 rounded-lg bg-red-soft px-3 py-2 text-sm text-red">
           Something identifying is in these fields ({masked.leaks.join(", ")}). Nothing will be
           sent to the AI until it is removed &mdash; edit the summary or skills below.
         </p>
       )}
 
       {open && (
-        <div className="mt-5 space-y-5 border-t border-border pt-5">
-          <p className="rounded-lg bg-surface-2 px-3 py-2 text-xs leading-relaxed text-muted">
+        <div className="mt-5 space-y-5 border-t border-rule pt-5">
+          <p className="aside text-xs leading-relaxed text-ink-3">
             Correct anything that is wrong. These fields are what your job search uses &mdash; the
             titles decide what is searched for, and the rest decides how each posting is scored
             against you.
@@ -304,16 +304,16 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
           />
 
           {profile.contact.name || profile.contact.email ? (
-            <div className="rounded-lg border border-border bg-surface-2 p-3">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-faint">
+            <div className="aside">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-3">
                 Kept in this browser, never sent
               </h4>
-              <p className="mt-1.5 text-sm text-muted">
+              <p className="mt-1.5 text-sm text-ink-2">
                 {[profile.contact.name, profile.contact.email, profile.contact.phone]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              <p className="mt-1 text-xs text-faint">
+              <p className="mt-1 text-xs text-ink-3">
                 Read from your resume and removed before anything was sent to the AI. It stays on
                 this device so you have it to hand; nothing uses it, and it does not follow your
                 account to another device.
@@ -321,27 +321,27 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
             </div>
           ) : null}
 
-          <details className="rounded-lg border border-border bg-surface-2 p-3">
+          <details className="aside">
             <summary className="cursor-pointer text-sm font-medium">
               Exactly what the AI is sent about you
             </summary>
-            <p className="mt-2 text-xs leading-relaxed text-muted">
+            <p className="mt-2 text-xs leading-relaxed text-ink-2">
               Two requests, and only two. Both are shown in full below &mdash; not described,
               shown.
             </p>
             {accountsOn && (
-              <p className="mt-1.5 text-xs leading-relaxed text-muted">
+              <p className="mt-1.5 text-xs leading-relaxed text-ink-2">
                 The first of them is also what is stored on your account, so your profile works on
                 a second device. Your contact block is not part of it and never leaves this one.
               </p>
             )}
 
-            <h5 className="mt-3 text-xs font-semibold uppercase tracking-wide text-faint">
+            <h5 className="mt-3 text-xs font-semibold uppercase tracking-wide text-ink-3">
               1 &middot; Once, when you uploaded
             </h5>
             {profile.maskedResumeText ? (
               <>
-                <p className="mt-1 text-xs leading-relaxed text-muted">
+                <p className="mt-1 text-xs leading-relaxed text-ink-2">
                   Your resume text, with the name, email, phone and links replaced by
                   placeholders on this device first. This is the larger of the two, so it is the
                   one worth reading &mdash; look for the{" "}
@@ -350,28 +350,28 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
                   <span className="font-mono">[phone]</span> markers where your details used to
                   be.
                 </p>
-                <pre className="mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-surface p-3 text-xs leading-relaxed text-muted">
+                <pre className="mt-1.5 max-h-64 overflow-auto whitespace-pre-wrap rounded bg-sheet p-3 text-xs leading-relaxed text-ink-2">
                   {profile.maskedResumeText}
                 </pre>
               </>
             ) : (
-              <p className="mt-1 text-xs leading-relaxed text-muted">
+              <p className="mt-1 text-xs leading-relaxed text-ink-2">
                 Nothing. {profile.source === "manual" ? "You typed this profile in yourself, so no resume text was ever sent." : "No resume text was sent."}
               </p>
             )}
 
-            <h5 className="mt-4 text-xs font-semibold uppercase tracking-wide text-faint">
+            <h5 className="mt-4 text-xs font-semibold uppercase tracking-wide text-ink-3">
               2 &middot; Again with every job it scores
             </h5>
-            <p className="mt-1 text-xs leading-relaxed text-muted">
+            <p className="mt-1 text-xs leading-relaxed text-ink-2">
               The fields above, and the job posting &mdash; nothing else. This is built from what
               you can see and edit, so it holds no surprises.
             </p>
-            <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap rounded bg-surface p-3 text-xs leading-relaxed text-muted">
+            <pre className="mt-1.5 overflow-x-auto whitespace-pre-wrap rounded bg-sheet p-3 text-xs leading-relaxed text-ink-2">
               {masked.text || "(nothing yet — fill in a summary or some skills)"}
             </pre>
 
-            <p className="mt-3 text-xs leading-relaxed text-faint">
+            <p className="mt-3 text-xs leading-relaxed text-ink-3">
               Your name, email, phone number and links appear in neither, and are checked for
               again before each send. What the AI wrote back &mdash; the profile above &mdash; is
               its summary of the first request, which is why the two read similarly.

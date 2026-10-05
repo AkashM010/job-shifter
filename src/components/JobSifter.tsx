@@ -727,14 +727,16 @@ export default function JobSifter({
 
   if (accountsOn && !accountReady) {
     return (
-      <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
+      <p className="standfirst border-t border-rule py-14 text-center">
         Loading your account...
       </p>
     );
   }
 
   return (
-    <div className="space-y-5">
+    /* Sections separated by space and rules. The old stack put eight
+       bordered panels 20px apart, which read as a form that never ended. */
+    <div className="space-y-10">
       <ScrollNav />
 
       {toast && (
@@ -785,7 +787,7 @@ export default function JobSifter({
       />
 
       {!canScreen && (
-        <p className="rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm text-muted">
+        <p className="rounded-xl border border-rule bg-paper-2 px-4 py-3 text-sm text-ink-2">
           {!profile
             ? "Add your profile above and results will also be scored for how well they fit you."
             : masked && masked.leaks.length > 0
@@ -797,14 +799,14 @@ export default function JobSifter({
       )}
 
       {blockedBy && (
-        <div className="rounded-xl border border-warn bg-warn-soft p-4">
-          <p className="text-sm font-medium text-text">
+        <div className="aside aside-red">
+          <p className="text-sm font-medium text-ink">
             {blockedBy.phase === "scoring"
               ? "Scoring is already running on another device."
               : "A search is already running on another device."}
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-muted">{describeLock(blockedBy)}</p>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
+          <p className="mt-1 text-sm leading-relaxed text-ink-2">{describeLock(blockedBy)}</p>
+          <p className="mt-2 text-sm leading-relaxed text-ink-2">
             Your account keeps one search and one set of fit scores, so starting another now
             would delete the one in progress. Nothing has been changed &mdash; wait for it to
             finish, then search again.
@@ -813,11 +815,11 @@ export default function JobSifter({
             <button
               type="button"
               onClick={() => setBlockedBy(null)}
-              className="btn hover:border-accent hover:text-accent"
+              className="btn hover:text-ink"
             >
               Check again
             </button>
-            <span className="text-xs leading-relaxed text-faint">
+            <span className="text-xs leading-relaxed text-ink-3">
               If that device was closed mid-search, this clears itself after about a minute and a
               half.
             </span>
@@ -830,11 +832,11 @@ export default function JobSifter({
       {error && !needsSetup && (
         <div
           className={`rounded-xl border p-4 ${
-            allowanceGone ? "border-warn bg-warn-soft" : "border-bad bg-bad-soft"
+            allowanceGone ? "border-warn bg-paper-2" : "border-red bg-red-soft"
           }`}
         >
-          <p className="text-sm font-medium text-text">{error}</p>
-          <p className="mt-1 text-sm leading-relaxed text-muted">
+          <p className="text-sm font-medium text-ink">{error}</p>
+          <p className="mt-1 text-sm leading-relaxed text-ink-2">
             {allowanceGone
               ? "Nothing to fix, and nothing to retry today. Your profile, saved jobs and history are all still here."
               : "Nothing was lost — your last search is still below. Adjust it and try again."}
@@ -843,16 +845,16 @@ export default function JobSifter({
       )}
 
       {status === "searching" && (
-        <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
+        <p className="standfirst border-t border-rule py-14 text-center">
           Asking {plural(form.countries.length, "job board")} for listings...
         </p>
       )}
 
       {storageFull && (
-        <p className="rounded-xl border border-warn bg-warn-soft px-4 py-3 text-sm leading-relaxed text-muted">
+        <p className="aside aside-red text-sm leading-relaxed text-ink-2">
           This search was too large for your browser to keep, so a refresh will lose it and the
           fit scores with it. Everything works normally otherwise. A smaller{" "}
-          <strong className="text-text">Results per country</strong> next time will fit.
+          <strong className="text-ink">Results per country</strong> next time will fit.
         </p>
       )}
 
@@ -877,19 +879,27 @@ export default function JobSifter({
           )}
 
           {response.notes.length > 0 && (
-            <div className="rounded-xl border border-warn bg-warn-soft px-4 py-3">
+            <div className="aside aside-red">
               {response.notes.map((note) => (
-                <p key={note} className="text-sm text-muted">
+                <p key={note} className="text-sm text-ink-2">
                   {note}
                 </p>
               ))}
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <div className="flex gap-1 rounded-lg border border-border bg-surface p-1">
+          {/*
+            FILTERS SET AS RUNNING HEADS.
+
+            Four tabs in a bordered box made the same posting live somewhere
+            different depending on what you had done to it — save something
+            and it vanished from Matches, so you went looking for it. These
+            narrow one list, and each entry now states its own status.
+          */}
+          <div className="section-rule flex-wrap justify-between gap-x-6 gap-y-2">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1" role="group" aria-label="Filter listings">
               <Tab now={view} to="results" onGo={setView} count={visible.length}>
-                Matches
+                All
               </Tab>
               <Tab now={view} to="saved" onGo={setView} count={savedJobs.length}>
                 Saved
@@ -901,35 +911,31 @@ export default function JobSifter({
                 Hidden
               </Tab>
             </div>
-            <p className="text-sm text-muted">
+            <p className="kicker">
               {plural(response.fetched, "posting")} fetched &middot;{" "}
               {plural(response.callsUsed, "API call")} spent{" "}
-              <span className="text-faint">
-                {response.allowance === "own"
-                  ? "from your own Adzuna allowance"
-                  : "from the shared allowance"}
-              </span>
+              {response.allowance === "own" ? "own allowance" : "shared allowance"}
             </p>
           </div>
 
           {view === "applied" && appliedJobs.length > 0 && (
-            <p className="rounded-xl border border-border bg-surface-2 px-4 py-3 text-sm leading-relaxed text-muted">
+            <p className="rounded-xl border border-rule bg-paper-2 px-4 py-3 text-sm leading-relaxed text-ink-2">
               Newest first &mdash; the top one is where you left off. These survive new searches
               and browser restarts, and live in this browser like everything else.
             </p>
           )}
 
           {view === "hidden" && hiddenList.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
-              <p className="min-w-0 text-sm leading-relaxed text-muted">
+            <div className="aside flex flex-wrap items-center justify-between gap-3">
+              <p className="min-w-0 text-sm leading-relaxed text-ink-2">
                 Newest first. These are kept out of your matches in every search, including
-                future ones &mdash; press <strong className="text-text">Unhide</strong> on any of
+                future ones &mdash; press <strong className="text-ink">Unhide</strong> on any of
                 them to put it back.
               </p>
               <button
                 type="button"
                 onClick={clearHidden}
-                className="btn shrink-0 hover:border-accent hover:text-accent"
+                className="btn shrink-0 hover:text-ink"
               >
                 Unhide all
               </button>
@@ -1004,13 +1010,10 @@ function Tab({
       type="button"
       onClick={() => onGo(to)}
       aria-pressed={now === to}
-      className={
-        now === to
-          ? "rounded-md bg-accent px-3 py-1 text-sm font-medium text-accent-fg"
-          : "rounded-md px-3 py-1 text-sm text-muted hover:text-text"
-      }
+      className="filter"
     >
-      {children} ({count})
+      {children}
+      <span className="ml-1.5 font-normal tabular-nums opacity-60">{count}</span>
     </button>
   );
 }
@@ -1026,8 +1029,8 @@ function EmptyState({
 }) {
   if (view === "hidden") {
     return (
-      <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
-        Nothing hidden. Press <strong className="text-text">Hide</strong> on a job you never want
+      <p className="standfirst border-t border-rule py-14 text-center">
+        Nothing hidden. Press <strong className="text-ink">Hide</strong> on a job you never want
         to see again and it will be listed here, so hiding is never a one-way door.
       </p>
     );
@@ -1035,8 +1038,8 @@ function EmptyState({
 
   if (view === "saved") {
     return (
-      <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
-        Nothing saved yet. Press <strong className="text-text">Save</strong> on a job to keep it
+      <p className="standfirst border-t border-rule py-14 text-center">
+        Nothing saved yet. Press <strong className="text-ink">Save</strong> on a job to keep it
         here.
       </p>
     );
@@ -1044,8 +1047,8 @@ function EmptyState({
 
   if (view === "applied") {
     return (
-      <p className="rounded-xl border border-border bg-surface px-4 py-8 text-center text-sm text-muted">
-        Nothing marked applied yet. Press <strong className="text-text">Mark applied</strong> on a
+      <p className="standfirst border-t border-rule py-14 text-center">
+        Nothing marked applied yet. Press <strong className="text-ink">Mark applied</strong> on a
         job after you send it off, and it will be listed here newest-first so you can see where
         you got to.
       </p>
@@ -1053,9 +1056,9 @@ function EmptyState({
   }
 
   return (
-    <div className="rounded-xl border border-border bg-surface px-4 py-8 text-center">
-      <p className="text-sm font-medium text-text">No jobs left after your filters.</p>
-      <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-muted">
+    <div className="border-t border-rule py-14 text-center">
+      <p className="text-sm font-medium text-ink">No jobs left after your filters.</p>
+      <p className="mx-auto mt-1 max-w-md text-sm leading-relaxed text-ink-2">
         {fetched === 0
           ? "The job board returned nothing for that title. Try broader wording, a longer time window, or another country."
           : `All ${rejectedCount.toLocaleString()} postings were filtered out. Open the list above to see which rule did it — then loosen that one.`}

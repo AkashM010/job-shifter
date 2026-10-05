@@ -56,7 +56,7 @@ export default function ScrollNav() {
   if (!canUp && !canDown) return null;
 
   const button =
-    "flex h-9 w-9 items-center justify-center rounded-lg border border-border-strong bg-surface text-muted shadow-sm transition-colors hover:border-accent hover:text-accent";
+    "flex h-9 w-9 items-center justify-center rounded-lg border border-rule-strong bg-sheet text-ink-2 shadow-sm transition-colors hover:text-ink";
 
   return (
     <div className="fixed bottom-5 right-5 z-40 flex flex-col gap-2 print:hidden">

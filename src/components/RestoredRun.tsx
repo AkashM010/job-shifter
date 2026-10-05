@@ -36,16 +36,16 @@ export default function RestoredRun({
   return (
     <div className="space-y-2">
       {restored && (
-        <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
-          <p className="min-w-0 text-sm leading-relaxed text-muted">
-            Showing <strong className="text-text">{titles}</strong> from {formatAgo(at)} — kept so
+        <div className="aside flex flex-wrap items-start justify-between gap-3">
+          <p className="min-w-0 text-sm leading-relaxed text-ink-2">
+            Showing <strong className="text-ink">{titles}</strong> from {formatAgo(at)} — kept so
             a refresh does not spend the API calls or the scoring time again. Search again for
             newer postings.
           </p>
           <button
             type="button"
             onClick={onDiscard}
-            className="btn shrink-0 hover:border-accent hover:text-accent"
+            className="btn shrink-0 hover:text-ink"
           >
             Clear results
           </button>
@@ -53,11 +53,11 @@ export default function RestoredRun({
       )}
 
       {staleCount > 0 && (
-        <div className="rounded-xl border border-warn bg-warn-soft px-4 py-3">
-          <p className="text-sm font-medium text-text">
+        <div className="aside aside-red">
+          <p className="text-sm font-medium text-ink">
             Your profile has changed since {staleCount === 1 ? "one of these was" : "some of these were"} scored.
           </p>
-          <p className="mt-1 text-sm leading-relaxed text-muted">
+          <p className="mt-1 text-sm leading-relaxed text-ink-2">
             {plural(staleCount, "fit score")} {staleCount === 1 ? "was" : "were"} judged against an
             earlier version of your profile, so {staleCount === 1 ? "it is" : "they are"} out of
             date. Score again to refresh {staleCount === 1 ? "it" : "them"}

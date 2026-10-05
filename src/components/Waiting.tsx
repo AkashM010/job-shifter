@@ -34,8 +34,8 @@ export default function Waiting({
   }, []);
 
   return (
-    <p className="mt-2 text-sm leading-relaxed text-muted" role="status" aria-live="polite">
-      {label} <span className="text-faint">{seconds}s</span>
+    <p className="mt-2 text-sm leading-relaxed text-ink-2" role="status" aria-live="polite">
+      {label} <span className="text-ink-3">{seconds}s</span>
       {seconds >= reassureAfter && (
         <>
           {" — "}

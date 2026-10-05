@@ -80,63 +80,72 @@ export default function SearchForm({
 
   return (
     <form
-      className="rounded-xl border border-border bg-surface p-5 sm:p-6"
       onSubmit={(e) => {
         e.preventDefault();
         if (canSearch) onSubmit([typed]);
       }}
     >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="label" htmlFor="what">
+      {/*
+        The search line is set as a headline you are writing: serif, large,
+        sitting on a rule rather than inside a box. It is the only thing on
+        the page that should feel like typing.
+      */}
+      <p className="kicker">Search</p>
+      <div className="mt-2 flex items-end gap-4">
+        <div className="min-w-0 flex-1">
+          <label className="sr-only" htmlFor="what">
             Job title or keywords
           </label>
           <input
             id="what"
-            className="field"
-            placeholder="Support Engineer"
+            className="field field-hed"
+            placeholder="a job title"
             value={form.what}
             onChange={(e) => set("what", e.target.value)}
             autoComplete="off"
           />
-          {suggestedTitles.length > 0 && (
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-faint">
-                From your profile &mdash; one at a time, or all at once below:
-              </span>
-              {suggestedTitles.map((title) => (
-                <button
-                  key={title}
-                  type="button"
-                  onClick={() => set("what", title)}
-                  className={
-                    form.what.trim().toLowerCase() === title.toLowerCase()
-                      ? "rounded-full border border-accent bg-accent px-2.5 py-0.5 text-xs text-accent-fg"
-                      : "rounded-full border border-border-strong px-2.5 py-0.5 text-xs text-muted transition-colors hover:border-accent hover:text-accent"
-                  }
-                >
-                  {title}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
-        <div>
-          <label className="label" htmlFor="where">
-            City or area <span className="font-normal normal-case text-faint">&mdash; optional</span>
-          </label>
-          <input
-            id="where"
-            className="field"
-            placeholder="Bengaluru"
-            value={form.where}
-            onChange={(e) => set("where", e.target.value)}
-            autoComplete="off"
-          />
-        </div>
+        <button type="submit" disabled={!canSearch} className="btn btn-ink btn-lg shrink-0">
+          {busy ? "Searching" : "Search"}
+        </button>
       </div>
 
-      <fieldset className="mt-5">
+      {suggestedTitles.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="kicker">From your profile</span>
+          {suggestedTitles.map((title) => (
+            <button
+              key={title}
+              type="button"
+              aria-pressed={form.what.trim().toLowerCase() === title.toLowerCase()}
+              onClick={() => set("what", title)}
+              className="chip"
+            >
+              {title}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <details className="disclosure mt-6">
+        <summary>Refine</summary>
+        <div className="mt-5 space-y-7">
+
+      <div>
+        <label className="label" htmlFor="where">
+          City or area
+        </label>
+        <input
+          id="where"
+          className="field"
+          placeholder="Anywhere"
+          value={form.where}
+          onChange={(e) => set("where", e.target.value)}
+          autoComplete="off"
+        />
+      </div>
+
+      <fieldset>
         <legend className="label">Countries</legend>
         <div className="flex flex-wrap gap-1.5">
           {COUNTRIES.map((c) => {
@@ -147,27 +156,23 @@ export default function SearchForm({
                 type="button"
                 aria-pressed={on}
                 onClick={() => toggleCountry(c.code)}
-                className={
-                  on
-                    ? "rounded-full border border-accent bg-accent px-3 py-1 text-sm text-accent-fg transition-colors"
-                    : "rounded-full border border-border-strong bg-surface px-3 py-1 text-sm text-muted transition-colors hover:border-accent hover:text-text"
-                }
+                className="chip"
               >
                 {c.name}
               </button>
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-faint">
+        <p className="mt-2 text-xs text-ink-3">
           Each country is a separate request, {plural(pages, "page")} deep. This search costs
-          about <strong className="text-muted">{plural(calls, "call")}</strong>.
+          about <strong className="text-ink-2">{plural(calls, "call")}</strong>.
         </p>
       </fieldset>
 
-      <fieldset className="mt-5">
+      <fieldset>
         <legend className="label">
           Minimum salary{" "}
-          <span className="font-normal normal-case text-faint">
+          <span className="font-normal normal-case text-ink-3">
             &mdash; per year, leave blank for no floor
           </span>
         </legend>
@@ -176,9 +181,9 @@ export default function SearchForm({
             const c = country(code);
             return (
               <div key={code} className="flex items-center gap-2">
-                <span className="w-28 shrink-0 text-sm text-muted">{c.name}</span>
+                <span className="w-28 shrink-0 text-sm text-ink-2">{c.name}</span>
                 <div className="relative flex-1">
-                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-faint">
+                  <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-sm text-ink-3">
                     {c.symbol}
                   </span>
                   <input
@@ -194,13 +199,13 @@ export default function SearchForm({
             );
           })}
         </div>
-        <p className="mt-2 text-xs text-faint">
+        <p className="mt-2 text-xs text-ink-3">
           Only a salary the employer actually stated can fail this. Jobs with no salary, or one
           Adzuna estimated, are kept and flagged.
         </p>
       </fieldset>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-3">
         <div>
           <label className="label" htmlFor="age">
             Posted within
@@ -236,7 +241,7 @@ export default function SearchForm({
               if (!form.resultsPerCountry) set("resultsPerCountry", PAGE_SIZE);
             }}
           />
-          <p className="mt-1 text-xs leading-relaxed text-faint">
+          <p className="mt-1 text-xs leading-relaxed text-ink-3">
             {form.resultsPerCountry > 0 && rounded !== form.resultsPerCountry
               ? `You will get ${rounded} — above ${PAGE_SIZE}, Adzuna only sells whole pages of ${PAGE_SIZE}.`
               : `Any number works. Under ${PAGE_SIZE} it is exact and still one call — the cheapest way to keep the list, and the AI scoring, small.`}
@@ -257,17 +262,17 @@ export default function SearchForm({
         </div>
       </div>
 
-      <div className="mt-5 rounded-lg border border-border bg-surface-2 p-3">
+      <div className="aside">
         <label className="flex items-start gap-2 text-sm font-medium">
           <input
             type="checkbox"
-            className="mt-0.5 size-4 accent-accent"
+            className="mt-0.5 size-4 accent-[var(--ink)]"
             checked={form.hideDegreeRequired}
             onChange={(e) => set("hideDegreeRequired", e.target.checked)}
           />
           Hide jobs whose text demands a degree
         </label>
-        <p className="mt-1.5 pl-6 text-xs leading-relaxed text-faint">
+        <p className="mt-1.5 pl-6 text-xs leading-relaxed text-ink-3">
           This filters only on postings that <em>say</em> a degree is required &mdash; a positive
           finding, trustworthy when it fires. It can never hide a job for staying silent, because
           Adzuna returns only the first 500 characters and most postings state education further
@@ -275,11 +280,11 @@ export default function SearchForm({
         </p>
       </div>
 
-      <div className="mt-4 flex flex-wrap gap-x-6 gap-y-2">
+      <div className="flex flex-wrap gap-x-6 gap-y-3">
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            className="size-4 accent-accent"
+            className="size-4 accent-[var(--ink)]"
             checked={form.remoteOnly}
             onChange={(e) => set("remoteOnly", e.target.checked)}
           />
@@ -288,57 +293,56 @@ export default function SearchForm({
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
-            className="size-4 accent-accent"
+            className="size-4 accent-[var(--ink)]"
             checked={form.excludeSeen}
             onChange={(e) => set("excludeSeen", e.target.checked)}
           />
           Hide jobs I have already seen
-          {seenCount > 0 && <span className="text-faint">({seenCount.toLocaleString()})</span>}
+          {seenCount > 0 && <span className="text-ink-3">({seenCount.toLocaleString()})</span>}
         </label>
         {seenCount > 0 && (
           <button
             type="button"
             onClick={onClearHistory}
-            className="text-sm text-muted underline underline-offset-2 hover:text-text"
+            className="text-sm text-ink-2 underline underline-offset-2 hover:text-ink"
           >
             Clear history
           </button>
         )}
       </div>
 
-      <div className="mt-6 flex flex-wrap items-center gap-4 border-t border-border pt-5">
-        <button
-          type="submit"
-          disabled={!canSearch}
-          className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
-        >
-          {busy ? "Searching..." : "Search"}
-        </button>
+        </div>
+      </details>
+
+      {/* Cost stays visible whatever is folded away. An invisible cost is
+          the one thing this project never allows. */}
+      <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule pt-4 text-xs text-ink-3">
+        <span>
+          About <strong className="font-semibold text-ink-2">{plural(calls, "call")}</strong>
+          {form.countries.length > 1 && <> &middot; {plural(pages, "page")} per country</>}
+        </span>
+        <span aria-hidden>&middot;</span>
+        <span>
+          {callsUsedToday} of ~{DAILY_CALL_ESTIMATE} used today, shared by everyone
+        </span>
         {canSearchAll && (
           <button
             type="button"
             onClick={() => onSubmit(suggestedTitles)}
             disabled={busy}
             title={`${suggestedTitles.length} separate requests, one per title, merged afterwards. Expect roughly ${roughResults} postings — you will be asked before any are scored by the AI.`}
-            className="rounded-lg border border-accent px-4 py-2.5 text-sm font-medium text-accent transition-colors hover:bg-accent-soft disabled:opacity-45"
+            className="btn btn-bare"
           >
-            Search all {suggestedTitles.length} titles
-            <span className="ml-1.5 font-normal text-faint">~{plural(allCalls, "call")}</span>
+            All {suggestedTitles.length} titles &middot; ~{plural(allCalls, "call")}
           </button>
         )}
-        {!typed && !busy && !overCap && (
-          <span className="text-sm text-muted">Enter a job title to search.</span>
-        )}
+        {!typed && !busy && !overCap && <span>Type a title above to search.</span>}
         {overCap && (
-          <span className="text-sm text-bad">
+          <span className="stop">
             {plural(calls, "call")} is over the {MAX_CALLS_PER_SEARCH}-call limit for one search.
             Lower the results per country, or pick fewer countries.
           </span>
         )}
-        <span className="ml-auto text-xs text-faint">
-          {callsUsedToday} of ~{DAILY_CALL_ESTIMATE} daily calls used from this browser &middot;
-          the allowance is shared by everyone
-        </span>
         {allOverCap && suggestedTitles.length > 1 && (
           <p className="w-full text-xs leading-relaxed text-warn">
             Searching all {suggestedTitles.length} titles at {rounded} results each would be{" "}
@@ -348,7 +352,7 @@ export default function SearchForm({
           </p>
         )}
         {canSearchAll && (
-          <p className="w-full text-xs leading-relaxed text-faint">
+          <p className="body-note w-full">
             Searching all {suggestedTitles.length} could return around {roughResults} postings.
             Scoring that many against your resume is a separate, much larger cost in AI requests
             and waiting &mdash; you will be shown the figure and asked before any of it is spent.

@@ -63,17 +63,17 @@ export default function AccountBar({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-2 px-4 py-3">
-        <p className="min-w-0 text-sm leading-relaxed text-muted">
-          Signed in as <strong className="text-text">{email}</strong> &middot; your profile, saved
+      <div className="aside flex flex-wrap items-center justify-between gap-3">
+        <p className="min-w-0 text-sm leading-relaxed text-ink-2">
+          Signed in as <strong className="text-ink">{email}</strong> &middot; your profile, saved
           jobs and history follow you.{" "}
-          <span className="text-faint">
+          <span className="text-ink-3">
             Your Google AI key and your contact details stay on this device.
           </span>
           {ownAdzunaKey && (
             <>
               {" "}
-              <span className="text-faint">Searches spend your own Adzuna allowance.</span>
+              <span className="text-ink-3">Searches spend your own Adzuna allowance.</span>
             </>
           )}
         </p>
@@ -81,15 +81,15 @@ export default function AccountBar({
           type="button"
           disabled={busy}
           onClick={() => void signOut()}
-          className="btn shrink-0 hover:border-bad hover:text-bad"
+          className="btn shrink-0 hover:text-red"
         >
           Sign out
         </button>
       </div>
 
       {syncError && (
-        <p className="rounded-xl border border-warn bg-warn-soft px-4 py-3 text-sm leading-relaxed text-muted">
-          <strong className="text-text">Not saved to your account.</strong> {syncError} Everything
+        <p className="aside aside-red text-sm leading-relaxed text-ink-2">
+          <strong className="text-ink">Not saved to your account.</strong> {syncError} Everything
           is still here in this browser, and the next change will try again.
         </p>
       )}

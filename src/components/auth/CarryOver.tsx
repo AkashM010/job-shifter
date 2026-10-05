@@ -43,13 +43,13 @@ export default function CarryOver({
   ].filter(Boolean);
 
   return (
-    <section className="rounded-xl border border-accent bg-accent-soft/40 p-5">
-      <h2 className="text-base font-semibold">Carry your work over?</h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">
+    <section className="sheet">
+      <h2 className="hed hed-lg">Carry your work over?</h2>
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
         This browser has {parts.join(", ")} from before you had an account, and the account is
         empty. Move it up and it follows you to any device you sign in on.
       </p>
-      <p className="mt-2 text-sm leading-relaxed text-faint">
+      <p className="mt-2 text-sm leading-relaxed text-ink-3">
         Your name and contact details are not part of this and stay on this device, as does your
         Google AI key. The resume text — the part with your contact block already removed — is
         saved to your account, so a second device does not need the file again.
@@ -59,7 +59,7 @@ export default function CarryOver({
           type="button"
           disabled={busy}
           onClick={onCarryOver}
-          className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:opacity-45"
+          className="btn btn-ink"
         >
           {busy ? "Moving..." : "Carry it over"}
         </button>
@@ -72,22 +72,22 @@ export default function CarryOver({
           }}
           className={
             confirmed
-              ? "btn btn-lg border-bad bg-bad-soft text-bad"
-              : "btn btn-lg hover:border-bad hover:text-bad"
+              ? "btn btn-lg border-red bg-red-soft text-red"
+              : "btn btn-lg hover:text-red"
           }
         >
           {confirmed ? "Yes, delete it — I'm sure" : "Start fresh"}
         </button>
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-faint">
+      <p className="mt-3 text-xs leading-relaxed text-ink-3">
         {confirmed ? (
-          <strong className="text-bad">
+          <strong className="text-red">
             This deletes the profile and job lists in this browser so your account starts empty.
             It cannot be undone. Your Google AI key is not touched.
           </strong>
         ) : (
           <>
-            <strong className="text-muted">Start fresh</strong> deletes this browser&rsquo;s
+            <strong className="text-ink-2">Start fresh</strong> deletes this browser&rsquo;s
             profile, saved jobs, applied jobs and history so the account begins empty. It has to
             actually delete them &mdash; leaving them here would mean uploading them on your next
             change anyway. Your Google AI key stays. It will ask once more first.

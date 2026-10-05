@@ -61,22 +61,22 @@ export default function AdvancedKeys({
   }, [onChanged]);
 
   return (
-    <details className="rounded-xl border border-border bg-surface-2">
-      <summary className="cursor-pointer list-none px-4 py-3 text-sm text-muted marker:content-['']">
-        <span className="mr-1.5 text-faint">&#9656;</span>
-        <strong className="font-semibold text-text">Advanced</strong>
+    <details className="rounded-xl border border-rule bg-paper-2">
+      <summary className="cursor-pointer list-none px-4 py-3 text-sm text-ink-2 marker:content-['']">
+        <span className="mr-1.5 text-ink-3">&#9656;</span>
+        <strong className="font-semibold text-ink">Advanced</strong>
         {hasOwnKey ? " — using your own Adzuna allowance" : " — you almost certainly don't need this"}
       </summary>
 
-      <div className="border-t border-border px-4 pb-4 pt-3">
-        <p className="text-sm leading-relaxed text-muted">
+      <div className="border-t border-rule px-4 pb-4 pt-3">
+        <p className="text-sm leading-relaxed text-ink-2">
           Job listings come from Adzuna on a shared allowance of about 33 searches a day between
           everyone using this tool.{" "}
-          <strong className="text-text">You do not need to do anything here.</strong> If that
+          <strong className="text-ink">You do not need to do anything here.</strong> If that
           allowance keeps running out before you are done, you can register your own with Adzuna
           and use it instead.
         </p>
-        <p className="mt-2 text-sm leading-relaxed text-faint">
+        <p className="mt-2 text-sm leading-relaxed text-ink-3">
           Fair warning: their signup asks for an &ldquo;organisation website&rdquo; and has a
           robot check that fails without telling you. It is a fiddly ten minutes for a slightly
           bigger allowance, and skipping it costs you nothing.
@@ -84,8 +84,8 @@ export default function AdvancedKeys({
 
         {hasOwnKey ? (
           <div className="mt-4 flex flex-wrap items-center gap-3">
-            <p className="text-sm text-muted">
-              <span className="rounded bg-good-soft px-1.5 py-0.5 text-xs font-medium text-good">
+            <p className="text-sm text-ink-2">
+              <span className="rounded bg-paper-2 px-1.5 py-0.5 text-xs font-medium text-good">
                 Your own key is in use
               </span>{" "}
               Searches no longer draw on the shared allowance.
@@ -94,7 +94,7 @@ export default function AdvancedKeys({
               type="button"
               disabled={busy}
               onClick={() => void clear()}
-              className="btn hover:border-bad hover:text-bad"
+              className="btn hover:text-red"
             >
               Remove it
             </button>
@@ -127,7 +127,7 @@ export default function AdvancedKeys({
                 type="button"
                 disabled={busy || !appId.trim() || !appKey.trim()}
                 onClick={() => void save()}
-                className="btn hover:border-accent hover:text-accent"
+                className="btn hover:text-ink"
               >
                 {busy ? "Saving..." : "Use my own key"}
               </button>
@@ -135,7 +135,7 @@ export default function AdvancedKeys({
                 href="https://developer.adzuna.com/signup"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-sm font-medium text-accent underline underline-offset-2"
+                className="text-sm font-medium text-ink underline underline-offset-2"
               >
                 Adzuna signup
               </a>
@@ -146,14 +146,14 @@ export default function AdvancedKeys({
         {message && (
           <p
             className={`mt-3 rounded-lg px-3 py-2 text-sm ${
-              message.ok ? "bg-good-soft text-good" : "bg-bad-soft text-bad"
+              message.ok ? "bg-paper-2 text-good" : "bg-red-soft text-red"
             }`}
           >
             {message.text}
           </p>
         )}
 
-        <p className="mt-3 text-xs leading-relaxed text-faint">
+        <p className="mt-3 text-xs leading-relaxed text-ink-3">
           Stored on your account, not in this browser, because Adzuna is called from our server.
           Only you can read it back &mdash; and the app never sends the value to a page, only
           whether one exists.

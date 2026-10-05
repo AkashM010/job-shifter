@@ -33,7 +33,7 @@ export default function DbBanner() {
   return (
     <div
       role="status"
-      className="mb-5 rounded-md border border-warn bg-warn-soft px-3.5 py-2.5 text-sm leading-relaxed text-warn"
+      className="mb-5 rounded-md border border-warn bg-paper-2 px-3.5 py-2.5 text-sm leading-relaxed text-warn"
     >
       <p>
         Database{" "}

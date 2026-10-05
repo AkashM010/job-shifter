@@ -30,14 +30,14 @@ export default function Toast({
       // happens somewhere else on the page.
       role="status"
       aria-live="polite"
-      className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-border-strong bg-surface px-4 py-3 shadow-lg print:hidden"
+      className="fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-xl border border-rule-strong bg-sheet px-4 py-3 shadow-lg print:hidden"
     >
-      <p className="text-sm leading-relaxed text-text">{text}</p>
+      <p className="text-sm leading-relaxed text-ink">{text}</p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
-          className="btn shrink-0 border-accent text-accent hover:bg-accent-soft"
+          className="btn shrink-0 border-ink text-ink hover:bg-paper-2"
         >
           {actionLabel}
         </button>
@@ -46,7 +46,7 @@ export default function Toast({
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="shrink-0 rounded-lg px-2 py-1 text-sm text-faint transition-colors hover:text-text"
+        className="shrink-0 rounded-lg px-2 py-1 text-sm text-ink-3 transition-colors hover:text-ink"
       >
         &times;
       </button>

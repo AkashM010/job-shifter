@@ -1,164 +1,406 @@
 @import "tailwindcss";
 
-/* Light is the default and the palette is defined here in full, so nothing
-   depends on a media query to have a colour at all. */
-:root {
-  --bg: #f7f6f3;
-  --surface: #ffffff;
-  --surface-2: #f2f1ed;
-  --border: #e2e0da;
-  --border-strong: #cfccc3;
-  --text: #1c1b19;
-  --muted: #6b6862;
-  --faint: #93908a;
-  --accent: #1f4d46;
-  --accent-hover: #2a6259;
-  --accent-fg: #ffffff;
-  --accent-soft: #e6efec;
-  --good: #2f6f4f;
-  --good-soft: #e7f2ea;
-  --warn: #8a5a17;
-  --warn-soft: #fbf1e0;
-  --bad: #8f3232;
-  --bad-soft: #f8eaea;
+/* ===========================================================================
+   PRESS
 
-  /* System stack: no download, no request to Google, identical offline. */
-  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    "Noto Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
+   The jobs pages of a good newspaper.
+
+   The rules this is built on, so a later change can break them deliberately
+   rather than by accident:
+
+   1. RULES, NOT BOXES. Structure comes from horizontal lines and space. There
+      is one bordered container in the whole app and it is the modal-ish gate.
+      A page of rounded cards is what every other web app looks like.
+
+   2. ONE RED, AND IT MEANS STOP. The accent is spent on things that should
+      change your mind — a required degree, a years bar you do not clear, a
+      score built on a job title alone. Nothing decorative is ever red.
+
+   3. SERIF FOR WHAT YOU READ, SANS FOR WHAT YOU OPERATE. Headlines, job
+      titles and scores are serif. Labels, buttons and meta are sans, small,
+      and letterspaced like a caption under a photograph.
+
+   4. NO WEB FONT. The app's premise is making no request to Google (PRD §07),
+      and next/font's build-time fetch has failed behind this network twice.
+      The serif is whatever good one the reader's OS already has.
+=========================================================================== */
+:root {
+  /* Newsprint. Warm, slightly grey, never white. */
+  --paper: #f2efe9;
+  --paper-2: #e9e5dd;
+  --sheet: #f8f6f2;
+
+  --ink: #111110;
+  --ink-2: #4a4641;
+  --ink-3: #6a6560;
+
+  --rule: #d6d0c6;
+  /* 3.30:1 on --paper. This is the underline of every input, and an input's
+     only visual boundary, so it is a UI component under WCAG 1.4.11 and needs
+     3:1. It was #b4ac9f at 1.96:1 — invisible against the page. */
+  --rule-strong: #8c8271;
+  --rule-heavy: #111110;
+
+  /* The one accent. Stop signs only. */
+  --red: #b52a1a;
+  --red-soft: #f6e6e2;
+
+  --good: #2f6146;
+  --warn: #8a5a17;
+
+  /* Iowan on macOS, Palatino on Windows, Georgia everywhere else — all real
+     text serifs with proper old-style colour, none of them downloaded. */
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
+    Georgia, "Times New Roman", serif;
+  --sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
+    Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #14140f;
-    --surface: #1c1c18;
-    --surface-2: #232320;
-    --border: #33332e;
-    --border-strong: #46453f;
-    --text: #eceae4;
-    --muted: #a5a29a;
-    --faint: #7d7a73;
-    --accent: #5fb3a3;
-    --accent-hover: #74c4b4;
-    --accent-fg: #10231f;
-    --accent-soft: #1e332f;
-    --good: #7cc39b;
-    --good-soft: #1c2c23;
-    --warn: #d8a55f;
-    --warn-soft: #2e2618;
-    --bad: #d98383;
-    --bad-soft: #2e1d1d;
+    /* Not a colour inversion — a different stock. Warm black, ink gone pale. */
+    --paper: #15130f;
+    --paper-2: #1d1a15;
+    --sheet: #1a1713;
+
+    --ink: #ece7dd;
+    --ink-2: #b3ac9f;
+    --ink-3: #8f887c;
+
+    --rule: #2f2b24;
+    /* 3.23:1 on --paper, same reasoning as light. Was #464137 at 1.55:1. */
+    --rule-strong: #6d6559;
+    --rule-heavy: #ece7dd;
+
+    --red: #e8705c;
+    --red-soft: #2a1a16;
+
+    --good: #7aab8b;
+    --warn: #d3a163;
   }
 }
 
 @theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-2: var(--surface-2);
-  --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
-  --color-text: var(--text);
-  --color-muted: var(--muted);
-  --color-faint: var(--faint);
-  --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-fg: var(--accent-fg);
-  --color-accent-soft: var(--accent-soft);
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-sheet: var(--sheet);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-rule-heavy: var(--rule-heavy);
+  --color-red: var(--red);
+  --color-red-soft: var(--red-soft);
   --color-good: var(--good);
-  --color-good-soft: var(--good-soft);
   --color-warn: var(--warn);
-  --color-warn-soft: var(--warn-soft);
-  --color-bad: var(--bad);
-  --color-bad-soft: var(--bad-soft);
+  --font-serif: var(--serif);
   --font-sans: var(--sans);
   --font-mono: var(--mono);
+
+  /* Aliases so components written against the previous palette keep compiling
+     while they are converted. Every one of these is on its way out. */
+  --color-bg: var(--paper);
+  --color-surface: var(--sheet);
+  --color-surface-2: var(--paper-2);
+  --color-border: var(--rule);
+  --color-border-strong: var(--rule-strong);
+  --color-text: var(--ink);
+  --color-muted: var(--ink-2);
+  --color-faint: var(--ink-3);
+  --color-accent: var(--red);
+  --color-accent-hover: var(--red);
+  --color-accent-fg: var(--paper);
+  --color-accent-soft: var(--red-soft);
+  --color-good-soft: var(--paper-2);
+  --color-warn-soft: var(--paper-2);
+  --color-bad: var(--red);
+  --color-bad-soft: var(--red-soft);
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--sans);
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  /* Columns of scores and salaries must not shuffle as values change. */
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Inputs are used heavily on this page; centralising the look keeps the markup
-   readable.
-   
-   These live in the components layer so that Tailwind utilities still win —
-   outside it, `.field { width: 100% }` beat `w-32` and `flex-1` on every input,
-   which collapsed the bullet editors in the resume preview to a sliver. */
+/* One focus treatment, plain selectors — `:where()` has zero specificity and
+   lost, which rendered the ring in currentColor: grey on grey, invisible. */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline-width: 2px;
+  outline-style: solid;
+  outline-color: var(--red);
+  outline-offset: 2px;
+}
+
+::selection { background: var(--red); color: var(--paper); }
+
 @layer components {
-.field {
-  width: 100%;
-  border-radius: 0.5rem;
-  border: 1px solid var(--border-strong);
-  background: var(--surface);
-  color: var(--text);
-  padding: 0.5rem 0.7rem;
-  font-size: 0.9rem;
-  line-height: 1.4;
-}
-.field::placeholder { color: var(--faint); }
-.field:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-color: var(--accent);
-}
+  /* ---- Type ------------------------------------------------------------
+     Serif is for reading. It carries headlines, job titles and the score,
+     and nothing else. */
+  .hed {
+    font-family: var(--serif);
+    font-weight: 400;
+    letter-spacing: -0.012em;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  .hed-xl { font-size: clamp(2.25rem, 1.6rem + 3vw, 3.5rem); }
+  .hed-lg { font-size: 1.625rem; line-height: 1.15; }
+  .hed-md { font-size: 1.25rem; line-height: 1.2; }
 
-.label {
-  display: block;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 0.35rem;
-}
+  /* The standfirst under a headline. Serif, italic, a size larger than body. */
+  .standfirst {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 1.1875rem;
+    line-height: 1.45;
+    color: var(--ink-2);
+    max-inline-size: 46ch;
+  }
 
-/* Every action that is not inside a sentence.
+  /* A caption under a photograph: small, letterspaced, all caps. Every label
+     and section heading in the app is one of these. */
+  .kicker {
+    font-family: var(--sans);
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
 
-   The same seven-utility string was pasted at eight call sites, and each copy
-   drifted a little: Hide lost its border, one control ended up as an underlined
-   link, another lost `font-medium`. Shape belongs in one place; only COLOUR
-   varies by meaning, and that stays a utility at the call site — `hover:border-good`
-   on Mark applied, `border-bad bg-bad-soft` on the pressed state of Unhide.
+  /* The employer line. Caps and tracking, the way a byline is set. */
+  .byline {
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
 
-   Utilities must keep winning over this, which is why it is in the components
-   layer. `.field` learnt that the hard way. */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--border-strong);
-  padding: 0.375rem 0.75rem;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  font-weight: 500;
-  color: var(--muted);
-  transition-property: color, border-color, background-color;
-  transition-duration: 150ms;
-}
-.btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
+  .body-note {
+    font-size: 0.8125rem;
+    line-height: 1.7;
+    color: var(--ink-3);
+    max-inline-size: 68ch;
+  }
 
-/* The same button at page scale — the choices in a dialog, not the actions on
-   a card. Only the padding differs. */
-.btn-lg {
-  padding: 0.5rem 1rem;
-}
+  /* ---- Rules -----------------------------------------------------------
+     The only structural device. Heavy under a masthead, light between rows. */
+  .rule-heavy { border-bottom: 3px solid var(--rule-heavy); }
+  .rule-mid { border-bottom: 1px solid var(--rule-strong); }
+  .rule-light { border-bottom: 1px solid var(--rule); }
+
+  /* A labelled section break: caps on the left, a hairline running out. */
+  .section-rule {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--rule-strong);
+  }
+
+  /* ---- Controls --------------------------------------------------------
+     Inputs sit ON a rule rather than inside a box. A newspaper has no
+     rounded rectangles in it. */
+  .field {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--rule-strong);
+    border-radius: 0;
+    color: var(--ink);
+    padding: 0.5rem 0;
+    font-family: var(--sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    transition: border-color 150ms ease;
+  }
+  .field::placeholder { color: var(--ink-3); }
+  .field:hover { border-bottom-color: var(--ink-3); }
+  .field:focus-visible {
+    border-bottom-color: var(--ink);
+    outline-offset: 4px;
+  }
+
+  /* The one big one, at the top of the page. Serif, because you are writing
+     the headline of your own search. */
+  .field-hed {
+    font-family: var(--serif);
+    font-size: 1.625rem;
+    padding: 0.375rem 0;
+    border-bottom-width: 1px;
+  }
+  .field-hed::placeholder { font-style: italic; color: var(--rule-strong); }
+
+  select.field { padding-right: 1rem; }
+
+  .label {
+    display: block;
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin-bottom: 0.375rem;
+  }
+
+  /* ---- Buttons ---------------------------------------------------------
+     A press button is set type, not a pill: caps, tracked, square. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    border: 1px solid var(--rule-strong);
+    border-radius: 0;
+    background: transparent;
+    padding: 0.4375rem 0.75rem;
+    font-family: var(--sans);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--ink-2);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  }
+  .btn:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); }
+  .btn:disabled { cursor: not-allowed; opacity: 0.35; }
+  .btn-lg { padding: 0.625rem 1.25rem; font-size: 0.75rem; }
+
+  /* Solid ink. One per view. */
+  .btn-ink {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper);
+  }
+  .btn-ink:hover:not(:disabled) {
+    background: var(--ink-2);
+    border-color: var(--ink-2);
+    color: var(--paper);
+  }
+
+  /* No border at all — for the actions that live inside a row. */
+  .btn-bare {
+    border-color: transparent;
+    padding-inline: 0.25rem;
+    color: var(--ink-3);
+  }
+  .btn-bare:hover:not(:disabled) { border-color: transparent; color: var(--ink); }
+
+  /* ---- Filters ---------------------------------------------------------
+     Set as a line of running heads, underlined when current. Not pills. */
+  .filter {
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    padding: 0.25rem 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    cursor: pointer;
+    transition: color 140ms ease, border-color 140ms ease;
+  }
+  .filter:hover { color: var(--ink); }
+  .filter[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--red); }
+
+  /* A selectable token — countries, suggested titles. Square, ruled. */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    border: 1px solid var(--rule);
+    border-radius: 0;
+    background: transparent;
+    padding: 0.3125rem 0.625rem;
+    font-size: 0.75rem;
+    color: var(--ink-3);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+  }
+  .chip:hover { color: var(--ink); border-color: var(--ink-3); }
+  .chip[aria-pressed="true"] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--paper);
+  }
+
+  /* ---- Stop signs ------------------------------------------------------
+     The only red in the app. */
+  .stop {
+    color: var(--red);
+    font-weight: 600;
+  }
+
+  /* ---- Asides ----------------------------------------------------------
+     A pulled quote: a rule down the left, never a tinted box. */
+  .aside {
+    border-left: 2px solid var(--rule-strong);
+    padding: 0.125rem 0 0.125rem 1rem;
+  }
+  .aside-red { border-left-color: var(--red); }
+
+  /* The one place a panel survives: a decision that must not be scrolled
+     past, set on a slightly different stock. */
+  .sheet {
+    background: var(--sheet);
+    border: 1px solid var(--rule-strong);
+    border-radius: 0;
+    padding: 1.5rem;
+  }
+  @media (min-width: 640px) { .sheet { padding: 2rem; } }
+
+  /* ---- Disclosure ------------------------------------------------------ */
+  .disclosure > summary {
+    cursor: pointer;
+    list-style: none;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    padding: 0.375rem 0;
+    transition: color 140ms ease;
+  }
+  .disclosure > summary::-webkit-details-marker { display: none; }
+  .disclosure > summary:hover { color: var(--ink); }
+  .disclosure > summary::after { content: "+"; font-weight: 400; }
+  .disclosure[open] > summary::after { content: "–"; }
+
+  /* ---- A listing ------------------------------------------------------- */
+  .listing {
+    border-bottom: 1px solid var(--rule);
+    transition: background-color 140ms ease;
+  }
+  .listing:last-child { border-bottom: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

@@ -136,16 +136,16 @@ export default function SignIn({ error }: { error: string | null }) {
 
   if (sent) {
     return (
-      <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-        <h2 className="text-base font-semibold">Check your email</h2>
-        <p className="mt-1.5 text-sm leading-relaxed text-muted">
-          If <strong className="text-text">{email.trim()}</strong> has an account, a sign-in link
+      <section className="">
+        <h2 className="hed hed-lg">Check your email</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
+          If <strong className="text-ink">{email.trim()}</strong> has an account, a sign-in link
           is on its way. It works once and expires after an hour.
         </p>
-        <p className="mt-3 text-sm leading-relaxed text-faint">
+        <p className="mt-3 text-sm leading-relaxed text-ink-3">
           Nothing arrives if there is no account for that address — this tool is private, and
           accounts are created by hand. Open the link{" "}
-          <strong className="text-muted">in this browser</strong>: part of the sign-in is held
+          <strong className="text-ink-2">in this browser</strong>: part of the sign-in is held
           here, so a link opened somewhere else will not work. Ask for a fresh one there instead.
         </p>
         <button
@@ -154,7 +154,7 @@ export default function SignIn({ error }: { error: string | null }) {
             setSent(false);
             setFailure(null);
           }}
-          className="btn mt-4 hover:border-accent hover:text-accent"
+          className="btn mt-4 hover:text-ink"
         >
           Use a different address
         </button>
@@ -163,15 +163,15 @@ export default function SignIn({ error }: { error: string | null }) {
   }
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-5 sm:p-6">
-      <h2 className="text-base font-semibold">Sign in</h2>
-      <p className="mt-1.5 text-sm leading-relaxed text-muted">
+    <section className="">
+      <h2 className="hed hed-lg">Sign in</h2>
+      <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
         Enter your email and we will send a sign-in link. There is no password to remember, and
         none to lose.
       </p>
 
       {(error || hashError) && (
-        <p className="mt-3 rounded-lg border border-warn bg-warn-soft px-3 py-2 text-sm leading-relaxed text-muted">
+        <p className="aside aside-red mt-4 text-sm leading-relaxed text-ink-2">
           {error ?? hashError}
         </p>
       )}
@@ -196,24 +196,24 @@ export default function SignIn({ error }: { error: string | null }) {
           type="button"
           disabled={busy || !email.trim()}
           onClick={() => void send()}
-          className="rounded-lg bg-accent px-5 py-2.5 text-sm font-semibold text-accent-fg transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-45"
+          className="btn btn-ink btn-lg"
         >
           {busy ? "Sending, this takes a moment..." : "Send link"}
         </button>
       </div>
 
       {busy && (
-        <p className="mt-3 text-sm leading-relaxed text-muted">
+        <p className="mt-3 text-sm leading-relaxed text-ink-2">
           Your email provider is being asked to send it now, which takes a few seconds. Please
           do not press the button again &mdash; a second link cancels the first.
         </p>
       )}
 
       {failure && (
-        <p className="mt-3 rounded-lg bg-bad-soft px-3 py-2 text-sm text-bad">{failure}</p>
+        <p className="mt-3 rounded-lg bg-red-soft px-3 py-2 text-sm text-red">{failure}</p>
       )}
 
-      <p className="mt-4 text-xs leading-relaxed text-faint">
+      <p className="mt-4 text-xs leading-relaxed text-ink-3">
         Private tool, shared between a few people. Your profile and saved jobs live in your
         account; your name, phone number and Google AI key stay on the device you are using and
         are never sent to our server.

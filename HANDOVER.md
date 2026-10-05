@@ -302,6 +302,13 @@ Not recoverable — **no point-in-time recovery on the Supabase free tier.**
 root *is* the Next app) → `github.com/AkashM010/job-shifter`. PRD one level up at
 `../job-sifter-prd.md`.
 
+**The interface was rebuilt on 22 Sep** — search first and sticky, results as
+rows rather than cards, four tabs replaced by four filters, and a new palette
+("Ink & Ochre": bone paper, warm-black ink, burnt ochre, primary action in ink
+rather than a brand colour). `globals.css` is the whole design system and the
+reasoning is written into it. **The signed-in workbench has still only been
+seen via the phase-2 fallback**, because the ISP block prevented signing in.
+
 **Version `v3.1`** (`src/lib/version.ts`), shown in the **footer**. He asked for the
 "Phase 3" header badge to go: *phases are how it got made; a version is what they
 are running.*
@@ -418,7 +425,23 @@ use the deployed site.
   or use `cygpath -w`.
 - **Intermittent connection resets** to external hosts. Not a code fault. Retry once
   before concluding anything.
-- **His network intermittently blocks `*.supabase.co` outright.** Seen 21 Sep:
+- **His ISP — ACT Fibernet — blocks `*.supabase.co`.** Identified 22 Sep, not
+  guessed: the address the machine is handed for any Supabase host,
+  `123.176.40.67`, resolves to `broadband.actcorp.in`, AS18209 Atria
+  Convergence Technologies, Hyderabad. Indian ISPs block the domain because
+  scammers host phishing pages on it.
+  **Changing DNS does not help** — his Wi-Fi is already set to 1.1.1.1 and
+  8.8.8.8 and still gets the ACT address, so the lookup itself is intercepted.
+  Only a different network (phone hotspot, VPN) works. It comes and goes over
+  hours.
+  **Production is not immune.** Pages render on Vercel's machines so they load
+  fine, but the browser talks to Supabase directly to sign in, and that goes
+  through ACT. Predicted to fail from his network; **not yet confirmed** — one
+  private-window sign-in on the live site would settle it.
+  A permanent fix exists: a Supabase custom domain, so the browser never sends
+  the string "supabase.co". It needs their paid plan (~$25/mo) and is only
+  worth it if other friends are on ACT too.
+- **Earlier notes on the same block.** Seen 21 Sep:
   every project host failed the TLS handshake — including a project that does
   not exist — while `supabase.com`, `vercel.com` and `cloudflare.com` were fine.
   Two layers: DNS answered `123.176.40.67` instead of the real Cloudflare
@@ -479,6 +502,28 @@ real browsers would have cost 150 Gemini requests to test less.
 **Also observed in that run:** a second search re-used 24 of 25 existing scores
 and spent **1** Gemini request. Prune-and-reuse works in the wild, and the
 re-scoring cost he accepted is far smaller than assumed.
+
+### The 34-second hang, fixed 22 Sep
+
+`proxy.ts` runs before every page and calls `supabase.auth.getUser()` to
+refresh the session. **That call retries internally and has no timeout.** With
+the ISP block active, every request sat for a measured 25.7s in the proxy and
+another 8.2s in the page — 33.9s of blank browser, indistinguishable from a
+dead server. It looked like the UI rebuild had broken something; it had been
+there since phase 3 and only shows when Supabase is unreachable.
+
+Fixed in `src/lib/supabase/deadline.ts`:
+- the refresh gets 2.5s and is allowed to lapse (the existing token keeps
+  working, the next request retries);
+- the proxy sets `x-account-unreachable` on the forwarded request, so the page
+  does not wait out a second deadline against the same dead host. The header is
+  deleted on the way in, so an inbound request cannot forge it.
+
+Measured: **33.9s → 8.6s → 2.6s.**
+
+`currentUser()` also returned `null` for both "signed out" and "could not
+reach", so a network hiccup showed a sign-in box to somebody who was signed in.
+There is now `identify()` with three states, and the page says which.
 
 **Not verified — say so if it comes up:**
 1. **The already-seen-skip fix** has never fired in a real overlapping search.
