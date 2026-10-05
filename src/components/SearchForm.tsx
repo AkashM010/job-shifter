@@ -91,7 +91,7 @@ export default function SearchForm({
         the page that should feel like typing.
       */}
       <p className="kicker">Search</p>
-      <div className="mt-2 flex items-end gap-4">
+      <div className="mt-2 flex items-stretch gap-3">
         <div className="min-w-0 flex-1">
           <label className="sr-only" htmlFor="what">
             Job title or keywords
@@ -105,7 +105,7 @@ export default function SearchForm({
             autoComplete="off"
           />
         </div>
-        <button type="submit" disabled={!canSearch} className="btn btn-ink btn-lg shrink-0">
+        <button type="submit" disabled={!canSearch} className="btn btn-ink btn-lg shrink-0 self-end">
           {busy ? "Searching" : "Search"}
         </button>
       </div>
@@ -331,7 +331,7 @@ export default function SearchForm({
             onClick={() => onSubmit(suggestedTitles)}
             disabled={busy}
             title={`${suggestedTitles.length} separate requests, one per title, merged afterwards. Expect roughly ${roughResults} postings — you will be asked before any are scored by the AI.`}
-            className="btn btn-bare"
+            className="btn btn-quiet"
           >
             All {suggestedTitles.length} titles &middot; ~{plural(allCalls, "call")}
           </button>

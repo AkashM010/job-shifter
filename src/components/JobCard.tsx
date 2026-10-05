@@ -196,7 +196,7 @@ export default function JobCard({
             </a>
           </h3>
 
-          <p className="byline mt-2">
+          <p className="byline mt-1.5">
             {job.company}
             <span className="mx-1.5" aria-hidden>
               &mdash;
@@ -268,19 +268,19 @@ export default function JobCard({
               type="button"
               onClick={() => setOverride({ gen: generation, open: !open })}
               aria-expanded={open}
-              className="btn btn-bare"
+              className="btn btn-quiet"
             >
               {open ? "Less" : "More"}
             </button>
           )}
-          <a href={job.url} target="_blank" rel="noopener noreferrer" className="btn btn-bare">
+          <a href={job.url} target="_blank" rel="noopener noreferrer" className="btn btn-quiet">
             Open posting
           </a>
           <button
             type="button"
             onClick={() => onToggleApplied(job)}
             aria-pressed={Boolean(appliedAt)}
-            className={`btn btn-bare ${appliedAt ? "text-good" : ""}`}
+            className={`btn btn-quiet ${appliedAt ? "text-good" : ""}`}
           >
             {appliedAt ? "Applied" : "Mark applied"}
           </button>
@@ -288,7 +288,7 @@ export default function JobCard({
             type="button"
             onClick={() => onToggleSave(job)}
             aria-pressed={saved}
-            className={`btn btn-bare ${saved ? "text-ink" : ""}`}
+            className={`btn btn-quiet ${saved ? "text-ink" : ""}`}
           >
             {saved ? "Saved" : "Save"}
           </button>
@@ -301,7 +301,7 @@ export default function JobCard({
                 ? "Put this posting back in your matches."
                 : "Hide this from matches. It stays under Saved and Applied, and can be put back."
             }
-            className={`btn btn-bare ml-auto ${hidden ? "text-red" : ""}`}
+            className={`btn btn-quiet ${hidden ? "text-red" : ""}`}
           >
             {hidden ? "Unhide" : "Hide"}
           </button>

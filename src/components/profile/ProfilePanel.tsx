@@ -166,7 +166,14 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
 
   return (
     <section className="">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      {/*
+        Actions sit UNDER the heading, not opposite it.
+        `justify-between` pushed Edit and Remove to the far right of a 48rem
+        column, leaving a gap wide enough that the audit flagged the pair as
+        visually detached from the section they act on. Proximity beats
+        symmetry here.
+      */}
+      <div className="flex flex-col gap-3">
         <div>
           <h2 className="hed hed-lg">Your profile</h2>
           <p className="mt-1 text-sm text-ink-2">
@@ -197,7 +204,7 @@ export default function ProfilePanel({ accountsOn = false }: { accountsOn?: bool
               setOpen(false);
               setError(null);
             }}
-            className="btn btn-bare hover:text-red"
+            className="btn btn-quiet hover:text-red"
           >
             Remove
           </button>

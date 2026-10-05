@@ -59,7 +59,17 @@ export default function ScrollNav() {
     "flex h-9 w-9 items-center justify-center rounded-lg border border-rule-strong bg-sheet text-ink-2 shadow-sm transition-colors hover:text-ink";
 
   return (
-    <div className="fixed bottom-5 right-5 z-40 flex flex-col gap-2 print:hidden">
+    <div
+      /*
+       * Bottom-right, and on a wide screen pulled in toward the text rather
+       * than pinned to the glass. The audit read this as floating mid-page at
+       * the extreme edge; it was already bottom-anchored, but on a 1440px
+       * display it sat a long mouse-journey away from the 48rem column
+       * everything else lives in. `right-[max(1.25rem,...)]` keeps it 1.25rem
+       * from the edge on a phone and beside the column on a desktop.
+       */
+      className="fixed bottom-5 right-[max(1.25rem,calc(50vw-26rem))] z-40 flex flex-col gap-2 print:hidden"
+    >
       {canUp && (
         <button
           type="button"

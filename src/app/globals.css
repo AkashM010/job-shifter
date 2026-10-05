@@ -50,8 +50,12 @@
 
   /* Iowan on macOS, Palatino on Windows, Georgia everywhere else — all real
      text serifs with proper old-style colour, none of them downloaded. */
-  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua",
-    Georgia, "Times New Roman", serif;
+  /* Iowan on macOS; Georgia everywhere else. Georgia sits ahead of Palatino
+     on purpose: Palatino Linotype is what Windows resolved to before, and it
+     is a print face — thin stems and a small x-height that go weak on screen.
+     Georgia was drawn for screens and holds up at text sizes. */
+  --serif: "Iowan Old Style", Georgia, "Palatino Linotype", Palatino,
+    "Book Antiqua", "Times New Roman", serif;
   --sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
     Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
@@ -59,25 +63,31 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    /* Not a colour inversion — a different stock. Warm black, ink gone pale. */
-    --paper: #15130f;
-    --paper-2: #1d1a15;
-    --sheet: #1a1713;
+    /* Not a colour inversion — a different stock.
+       LIFTED OFF NEAR-BLACK. The first version used #15130f, which measured a
+       fine 15:1 against the text and still read as a hole in the screen: at
+       that depth the page stops looking like unlit paper and starts looking
+       like an absence, and long reading in it is tiring however good the
+       contrast number is. This is a dark warm grey — still clearly night, no
+       longer a void. */
+    --paper: #24211b;
+    --paper-2: #2c2922;
+    --sheet: #292620;
 
-    --ink: #ece7dd;
-    --ink-2: #b3ac9f;
-    --ink-3: #8f887c;
+    --ink: #f1ece2;
+    --ink-2: #c0b9aa;
+    --ink-3: #9d9688;
 
-    --rule: #2f2b24;
+    --rule: #3c382f;
     /* 3.23:1 on --paper, same reasoning as light. Was #464137 at 1.55:1. */
-    --rule-strong: #6d6559;
+    --rule-strong: #7d7466;
     --rule-heavy: #ece7dd;
 
-    --red: #e8705c;
-    --red-soft: #2a1a16;
+    --red: #f08a76;
+    --red-soft: #3a2822;
 
-    --good: #7aab8b;
-    --warn: #d3a163;
+    --good: #8dbb9c;
+    --warn: #dcae75;
   }
 }
 
@@ -123,8 +133,11 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: var(--sans);
-  font-size: 0.9375rem;
-  line-height: 1.6;
+  /* 16px. Was 15px, and the audit found three separate places rendering at
+     10–11px underneath it. 16px is the floor browsers default to for a
+     reason, and every derived size below now starts from it. */
+  font-size: 1rem;
+  line-height: 1.65;
   /* Columns of scores and salaries must not shuffle as values change. */
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
@@ -166,34 +179,39 @@ summary:focus-visible,
   .standfirst {
     font-family: var(--serif);
     font-style: italic;
-    font-size: 1.1875rem;
-    line-height: 1.45;
+    font-size: 1.25rem;
+    line-height: 1.5;
     color: var(--ink-2);
     max-inline-size: 46ch;
   }
 
   /* A caption under a photograph: small, letterspaced, all caps. Every label
      and section heading in the app is one of these. */
+  /* A caption under a photograph. CAPS ARE NOW RATIONED: this is the only
+     uppercase role left, it is 12px not 10px, and the tracking is halved.
+     The audit found all-caps runs of 17, 38, 43 and 54 characters — at that
+     length caps stop being a label and become a sentence shouted at you. */
   .kicker {
     font-family: var(--sans);
-    font-size: 0.625rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink-3);
   }
 
-  /* The employer line. Caps and tracking, the way a byline is set. */
+  /* The employer line. Sentence case now — an employer and a city is real
+     content, often long, and setting it in tracked caps made it both harder
+     to read and louder than the job title above it. */
   .byline {
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
     font-weight: 500;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
-    color: var(--ink-3);
+    letter-spacing: 0.005em;
+    color: var(--ink-2);
   }
 
   .body-note {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     line-height: 1.7;
     color: var(--ink-3);
     max-inline-size: 68ch;
@@ -226,7 +244,7 @@ summary:focus-visible,
     color: var(--ink);
     padding: 0.5rem 0;
     font-family: var(--sans);
-    font-size: 0.9375rem;
+    font-size: 1rem;
     line-height: 1.5;
     transition: border-color 150ms ease;
   }
@@ -251,16 +269,25 @@ summary:focus-visible,
 
   .label {
     display: block;
-    font-size: 0.625rem;
+    font-size: 0.75rem;
     font-weight: 600;
-    letter-spacing: 0.2em;
+    letter-spacing: 0.1em;
     text-transform: uppercase;
     color: var(--ink-3);
-    margin-bottom: 0.375rem;
+    margin-bottom: 0.4375rem;
   }
 
   /* ---- Buttons ---------------------------------------------------------
      A press button is set type, not a pill: caps, tracked, square. */
+  /* THREE VARIANTS, AND ONLY THREE: .btn, .btn-ink, .btn-quiet.
+     The audit counted nine distinct button styles. They came from a
+     borderless variant plus colour overrides pasted at call sites, which is
+     the same drift that once left Hide without a border and one control
+     rendered as an underlined link. Shape and size live here; a call site may
+     set colour and nothing else.
+
+     Sentence case, 13px. Uppercase on an action as long as "Mark applied"
+     was both shouting and slower to read. */
   .btn {
     display: inline-flex;
     align-items: center;
@@ -269,13 +296,12 @@ summary:focus-visible,
     border: 1px solid var(--rule-strong);
     border-radius: 0;
     background: transparent;
-    padding: 0.4375rem 0.75rem;
+    padding: 0.5rem 0.8125rem;
     font-family: var(--sans);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    line-height: 1.2;
+    font-size: 0.8125rem;
+    font-weight: 550;
+    letter-spacing: 0.005em;
+    line-height: 1.25;
     color: var(--ink-2);
     cursor: pointer;
     white-space: nowrap;
@@ -283,7 +309,10 @@ summary:focus-visible,
   }
   .btn:hover:not(:disabled) { color: var(--ink); border-color: var(--ink); }
   .btn:disabled { cursor: not-allowed; opacity: 0.35; }
-  .btn-lg { padding: 0.625rem 1.25rem; font-size: 0.75rem; }
+
+  /* Matches .field-hed's height so the search button and its input line up —
+     they were 12px apart and visibly uncentred. */
+  .btn-lg { padding: 0.75rem 1.5rem; font-size: 0.9375rem; }
 
   /* Solid ink. One per view. */
   .btn-ink {
@@ -297,21 +326,24 @@ summary:focus-visible,
     color: var(--paper);
   }
 
-  /* No border at all — for the actions that live inside a row. */
-  .btn-bare {
-    border-color: transparent;
-    padding-inline: 0.25rem;
+  /* Tertiary. Lighter than .btn, but STILL BORDERED — the version of this
+     with `border-color: transparent` made Hide read as static text, which the
+     audit caught as an affordance failure. A control that does not look like
+     a control is not a quieter control, it is a hidden one. */
+  .btn-quiet {
+    border-color: var(--rule);
     color: var(--ink-3);
+    padding: 0.4375rem 0.6875rem;
+    font-size: 0.8125rem;
   }
-  .btn-bare:hover:not(:disabled) { border-color: transparent; color: var(--ink); }
+  .btn-quiet:hover:not(:disabled) { border-color: var(--ink-3); color: var(--ink); }
 
   /* ---- Filters ---------------------------------------------------------
      Set as a line of running heads, underlined when current. Not pills. */
   .filter {
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     color: var(--ink-3);
     padding: 0.25rem 0;
     border-bottom: 2px solid transparent;
@@ -330,8 +362,8 @@ summary:focus-visible,
     border: 1px solid var(--rule);
     border-radius: 0;
     background: transparent;
-    padding: 0.3125rem 0.625rem;
-    font-size: 0.75rem;
+    padding: 0.375rem 0.6875rem;
+    font-size: 0.8125rem;
     color: var(--ink-3);
     cursor: pointer;
     white-space: nowrap;
@@ -376,10 +408,9 @@ summary:focus-visible,
     display: inline-flex;
     align-items: baseline;
     gap: 0.5rem;
-    font-size: 0.6875rem;
+    font-size: 0.8125rem;
     font-weight: 600;
-    letter-spacing: 0.11em;
-    text-transform: uppercase;
+    letter-spacing: 0.02em;
     color: var(--ink-3);
     padding: 0.375rem 0;
     transition: color 140ms ease;
